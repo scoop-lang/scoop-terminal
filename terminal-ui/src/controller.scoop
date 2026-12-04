@@ -202,14 +202,14 @@ public class TerminalViewController internal constructor(
                 )
         if (moved) onChanged(TerminalViewChange.Viewport)
         if (selected) onChanged(TerminalViewChange.Selection)
+        if (textChanged)
+            onChanged(
+                TerminalViewChange.SearchContentChanged(reading.bufferEpoch, reading.textRevision)
+            )
         when (update.invalidated) {
             case Some(val reason) -> onChanged(TerminalViewChange.SelectionInvalidated(reason))
             case None -> {}
         }
-        if (textChanged && !highlights.isEmpty)
-            onChanged(
-                TerminalViewChange.SearchContentChanged(reading.bufferEpoch, reading.textRevision)
-            )
         when (completed) {
             case Some(val result) -> onChanged(TerminalViewChange.RevealCompleted(result))
             case None -> {}

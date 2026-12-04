@@ -79,6 +79,13 @@ def main() -> None:
                 stream = folder / "kitty-tmux.bin"
                 stream.write_bytes(b"\x1bPtmux;" + encoded.replace(b"\x1b", b"\x1b\x1b") + b"\x1b\\")
                 environment["SCOOP_TERMINAL_IMAGE_STREAM"] = str(stream)
+                # tmux parses the text outside the passthrough DCS and regenerates it on redraw.
+                prototype = b"\x1b_Ga=T,q=2,U=1,i=42,p=7,c=2,r=1,f=24,s=2,v=1;/wAAAAD/\x1b\\"
+                mark = "\U0010eeee"
+                cells = ("\x1b[38;5;42;58;5;7m" + mark + "\u0305\u0305" + mark + "\u0305\u030d\x1b[0m\r\n").encode()
+                placeholders = folder / "kitty-placeholders.bin"
+                placeholders.write_bytes(b"\x1bPtmux;" + prototype.replace(b"\x1b", b"\x1b\x1b") + b"\x1b\\" + cells)
+                environment["SCOOP_TERMINAL_PLACEHOLDERS"] = str(placeholders)
                 command = [tool, "-L", socket, "-f", str(config), "new-session", "-s", "smoke",
                            shlex.join([executable("bash"), "--noprofile", "--rcfile", str(bashrc), "-i"])]
             else:

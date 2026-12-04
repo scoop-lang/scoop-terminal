@@ -13,7 +13,7 @@ private class TerminalKittyQueryTest {
             val queries = [
                 (
                     "a=q,i=1,e=T,C=1,U=1,f=32,t=d,o=z,s=10,v=5,P=1",
-                    "\u001b_Gi=1,e=T,C=1,o=z,s=10,v=5;OK\u001b\\"
+                    "\u001b_Gi=1,e=T,C=1,U=1,o=z,s=10,v=5;OK\u001b\\"
                 ),
                 ("a=q,i=1,e=f,r=1,X=1", "\u001b_Gi=1;OK\u001b\\"),
                 (

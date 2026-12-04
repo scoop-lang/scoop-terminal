@@ -3,7 +3,8 @@ package scoop.ui.terminal
 import scoop.collections.ArrayDeque
 
 /** A single-use position in the PTY stream. Completion cannot move it past later input. */
-internal class TerminalWriteTicket {
+internal class TerminalWriteTicket(private val account: (Long) -> Unit, var charge: Long) {
+    var paste: TerminalPaste? = None
     var active = true
     var bytes: Array<Byte>? = None
     fun complete(value: Array<Byte>): Boolean {
@@ -12,6 +13,8 @@ internal class TerminalWriteTicket {
             case Some(_) -> return false
             case None -> {}
         }
+        account(value.size - charge)
+        charge = value.size
         bytes = Some(value)
         return true
     }
@@ -20,17 +23,33 @@ internal class TerminalWriteTicket {
 internal class TerminalWriteQueue {
     private val entries = ArrayDeque<TerminalWriteTicket>()
     val size: Long get() = entries.size
-    fun reserve(): TerminalWriteTicket {
-        val ticket = TerminalWriteTicket()
+    var pendingBytes = 0L
+    fun reserve(capacity: Long = 0L): TerminalWriteTicket {
+        val ticket = TerminalWriteTicket({ delta -> pendingBytes += delta }, capacity)
+        pendingBytes += capacity
         entries.addLast(ticket)
         return ticket
+    }
+    fun paste(value: TerminalPaste) {
+        reserve(8192L).paste = Some(value)
     }
     fun append(bytes: Array<Byte>) {
         if (bytes.size != 0L) reserve().complete(bytes)
     }
     fun take(): Array<Byte>? {
         val entry = entries.firstOrNone() ?: return None
+        when (val paste = entry.paste) {
+            case Some(val source) -> {
+                val block = source.nextChunk()
+                if (!source.finished) return Some(block)
+                entry.bytes = Some(block)
+                entry.paste = None
+            }
+
+            case None -> {}
+        }
         val bytes = entry.bytes ?: return None
+        pendingBytes -= entry.charge
         entries.removeFirst()
         entry.active = false
         entry.bytes = None
@@ -40,7 +59,10 @@ internal class TerminalWriteQueue {
         while (entries.size != 0L) {
             val entry = entries.removeFirst()
             entry.active = false
+            entry.paste?.retire()
+            entry.paste = None
             entry.bytes = None
+            pendingBytes -= entry.charge
         }
     }
 }

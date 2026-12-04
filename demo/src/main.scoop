@@ -1,91 +1,45 @@
 package scoop.terminal.demo
 
 import scoop.platform.env.arguments
-import scoop.platform.env.environment
-import scoop.platform.fs.Path
-import scoop.platform.process.Command
-import scoop.platform.process.command
-import scoop.platform.system.*
 import scoop.ui.*
-import scoop.ui.terminal.*
 import scoop.window.*
 import scoop.window.asyncio.*
 
 fun main() {
+    val config = loadSettings(settingsPath())
+    val first = initialProfile(arguments(), config.defaultProfile)
     val application = Application(applicationOptions { lastWindowPolicy = LastWindowPolicy.Exit })
-    val demo = DemoApplication(demoCommand())
+    val demo = DemoApplication(config, first)
     UiHost { host, active, event -> demo.event(host, active, event) }
         .use { host -> application.runWithAsyncio(host) }
 }
 
-private class DemoApplication(private val child: Command) {
-    private var session: TerminalEmulatorSession? = None
-    private var closing = false
+private class DemoApplication(private val settings: DemoSettings, private val first: ShellProfile) {
+    private var workspace: TerminalWorkspace? = None
 
     fun event(host: UiHost, active: ActiveApplication, event: ApplicationEvent) {
         when (event) {
             case Resumed -> {
+                if (workspace?.closing != None) return
                 val window = active
                     .createWindow(
                         windowAttributes {
                             title = "Scoop Terminal"
-                            size = LogicalSize(840.0, 540.0)
+                            size = LogicalSize(1000.0, 660.0)
                         }
                     )
-                val demo = this
-                currentApplicationScope()
-                    .launch {
-                        val terminal = TerminalEmulatorSession
-                            .start(
-                                demo.child, searchPath = true,
-                                onTitle = { title -> window.setTitle(title) }
-                            )
-                        demo.session = Some(terminal)
-                        host.attach(window, { scope -> Demo(terminal, scope) })
-                        window.requestFocus()
-                        Unit
-                    }
+                val workspace = TerminalWorkspace(settings, window, currentApplicationScope()) {
+                    active.requestExit()
+                }
+                this.workspace = Some(workspace)
+                workspace.open(first)
+                host.attach(window, { scope -> WorkspaceView(workspace, scope) })
+                window.requestFocus()
             }
 
-            case Window(_, WindowEvent.CloseRequested) -> close(active)
+            case Window(_, WindowEvent.CloseRequested) -> workspace?.shutdown()
+            case ExitRequested(_) -> workspace?.shutdown()
             else -> {}
         }
-    }
-
-    private fun close(application: ActiveApplication) {
-        if (closing) return
-        closing = true
-        val running = session
-        currentApplicationScope()
-            .launch {
-                try {
-                    running?.close()
-                } finally {
-                    application.requestExit()
-                }
-            }
-    }
-}
-
-private class Demo(private val session: TerminalEmulatorSession, scope: ComponentScope) :
-    Component(scope) {
-    public override fun render(): View = terminalView(session, autoFocus = true)
-}
-
-private fun demoCommand(): Command {
-    val arguments = arguments()
-    val windows = operatingSystem == OperatingSystem.Windows
-    val variables = environment()
-    val executable = if (arguments.size > 1L) {
-        arguments[1L]
-    } else if (windows) {
-        variables[OsString.fromString("ComSpec")] ?: OsString.fromString("cmd.exe")
-    } else {
-        variables[OsString.fromString("SHELL")] ?: OsString.fromString("/bin/sh")
-    }
-    return command(Path.fromOsString(executable)) {
-        env(OsString.fromString("TERM"), OsString.fromString("xterm-256color"))
-        for (index in 2L..<arguments.size)
-            arg(arguments[index])
     }
 }

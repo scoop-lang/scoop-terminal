@@ -80,6 +80,14 @@ private class TerminalApplicationSmoke {
                             awaitSmoke(session, "tmux explicit direct-graphics passthrough") {
                                 session.reading.images.placementCount > 0L
                             }
+                            session
+                                .send(TerminalInput.Text("cat \"$SCOOP_TERMINAL_PLACEHOLDERS\"\r"))
+                            awaitSmoke(session, "tmux-rendered Unicode image cells") {
+                                val reading = session.reading
+                                val spans = reading
+                                    .placeholderSpans(reading.historySize, reading.rows, 8.0, 16.0)
+                                spans.size > 0L && spans[0L].geometry.visible.width == 16.0
+                            }
                         }
                         session.send(TerminalInput.Text("exit\r"))
                     } else if (kind == "vim" || kind == "nvim" || kind == "less") {

@@ -22,6 +22,7 @@ public fun TerminalImagePlacement.geometry(
     cellWidth: Double,
     cellHeight: Double
 ): TerminalImageGeometry? {
+    if (virtualPlacement) return None
     val point = reading.resolve(anchor) ?: return None
     return Some(imageGeometry(this, point, cellWidth, cellHeight))
 }

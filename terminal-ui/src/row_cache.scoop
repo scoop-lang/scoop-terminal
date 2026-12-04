@@ -66,7 +66,7 @@ internal class TerminalRowLayout(
             )
         else
             fullInk
-        val visible = cell.text != "" && !cell.style.concealed
+        val visible = cell.text != "" && !isKittyPlaceholder(cell.text) && !cell.style.concealed
         if (cell.style.blink &&
             !cell.style.concealed &&
             (visible || cell.style.underlined || cell.style.struck)

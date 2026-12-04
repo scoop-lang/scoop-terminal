@@ -35,9 +35,9 @@ internal class TerminalClipboardBridge(
     private var closed = false
     val pendingCount: Long get() = pending.size
 
-    fun read(request: TerminalClipboardRead) {
+    fun read(request: TerminalClipboardRead, reservation: Long = 0L) {
         if (closed) return
-        val ticket = outgoing.reserve()
+        val ticket = outgoing.reserve(reservation)
         val host = adapter()
         if (pending.size >= 32L) {
             ticket.complete(request.reply(None))

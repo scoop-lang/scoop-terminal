@@ -20,6 +20,7 @@ internal fun executeCsi(terminal: TerminalState, command: VtCsi): Boolean {
     }
     if (command.intermediate != 0) return false
     val final = command.final.toChar()
+    if (final == 'u' && command.prefix != 0) return terminal.keyboard.apply(terminal, command)
     if (final == 'S' && command.prefix == '?'.code) {
         queryGraphics(terminal, command)
         return false
@@ -169,6 +170,7 @@ private fun applyModes(terminal: TerminalState, command: VtCsi, enabled: Boolean
             case 1003 -> updateMouse(modes, value, enabled)
             case 1004 -> modes.focusEvents = enabled
             case 1006 -> modes.sgrMouse = enabled
+            case 1007 -> modes.alternateScroll = enabled
             case 1016 -> modes.pixelMouse = enabled
             case 1047 -> terminal.switchScreen(enabled, false, true)
             case 1048 -> if (enabled) terminal.saveCursor() else terminal.restoreCursor()

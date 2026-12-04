@@ -265,7 +265,7 @@ OSC 8 将 `id`、URI 和扩展参数解析为不可变链接记录；单元格�
 - 线的位置跟随逻辑锚点重排、历史滚动及淘汰；同步输出期间不提前出现。首次出现 A 的位置若不在行首，仍以该物理行上缘绘制，不插入换行纠正 shell。
 - 首版只提供中性线样式和启停配置。状态数据可给宿主使用，不附带执行按钮、折叠按钮、命令工具栏或整套编辑器 UI。
 
-提供 `commandAt(anchor)`、`commandsIn(range)` 和命令范围读取；组件不提供“重新执行命令”。标记必须由 shell/程序发送才出现。此阶段不自动修改 shell 配置或注入脚本；协议测试直接回放标记，后续 demo 再提供显式的最小 shell hook 接入。
+提供 `commandAt(anchor)`、`commandsIn(range)` 和命令范围读取；组件不提供“重新执行命令”。标记必须由 shell/程序发送才出现。协议测试直接回放标记。demo 提供显式加载的 Bash 和 Zsh 脚本，应用可据此导航命令或复制上一条命令的输出。
 
 当前实现还提供 `reading.commands(start, count)` 分页读取与 `reading.text(range)` 原文读取。命令元数据默认限制为总计 2048 块、8 MiB，可通过 `TerminalCommandLimits` 调整；淘汰最旧记录时关闭对应的锚点注册。擦除正在编辑的提示符后，每个 buffer 可暂留一个计入预算的重绘上下文，使随后同一位置的 A 在任意 feed 切分下都不会生成额外分割线；这个上下文没有可见标记，也不会出现在命令查询结果中。
 
@@ -436,7 +436,7 @@ PNG 通过注入的 `TerminalImageDecoder` 接口解码。生产 adapter 放在 
 - 目标只指定 `c` 或 `r` 时保持比例推导另一维；两者都指定时仍保持比例，留出空白。偏移必须小于 cell 像素大小；字体缩小时将现有偏移夹到新 cell 的最后一个像素，旧快照仍保留旧记录。默认放置后光标按矩形列数右移，并落到图片最后一行（下移 `occupiedRows - 1`）；`C=1` 保留位置。这里有明确兼容取舍：协议文字写“下移行数”，但 Kitty 0.51.0 的实现与真实回包，以及 Ghostty 1.4.0 均采用最后一行，本组件采用此实际行为，避免图片后的文字额外空一行。协议未定义的越界落点采用夹到有效网格/滚动区域的策略，不制造越界光标。
 - 区分负 z、文字/背景层和正 z；特别处理小于 `-1073741824` 的层次。同 z 的图片依 image ID 排序。选区、高亮和光标的本地装饰层保持可辨认，不能靠改变协议 z 来补救。
 
-首版**不支持**本地文件/临时文件/共享内存 transport、动画与帧合成、Unicode placeholders、relative placements，以及新版 `f=8/16` 索引颜色。这些请求按协议返回不支持或在 feature query 中省略相应键，不能返回假成功。其中 Unicode placeholders 是后续图形扩展的优先项，主要解决 tmux 和会重绘文字的宿主内嵌图片；在它完成前，不承诺这些路径与 Kitty 等价。
+首版**不支持**本地文件/临时文件/共享内存 transport、动画与帧合成、Unicode placeholders、relative placements，以及新版 `f=8/16` 索引颜色。这些请求按协议返回不支持或在 feature query 中省略相应键，不能返回假成功。后续实现已补齐 `U=1` 虚拟放置、Unicode 占位符解码和按可见单元格绘制，并增加 tmux 实际重绘回归。
 
 ### 9.4 滚动、擦除、resize 与预算
 
@@ -540,9 +540,9 @@ PTY 读取采用有界队列和批量处理；初始可保留 8 KiB 读块，以
 | M5：图形 | 先接串行后台 model 与 decoder/store，再完成 Sixel 和 Kitty 静态 profile、生命周期和限额 | 协议回放、图片像素、cursor、探测顺序及错误路径通过 |
 | M6：性能与兼容性 | 增量帧、缓存/批量处理调优、跨平台回归、实际应用 smoke、能力文档 | 基准报告可复现，无虚报能力或未处理的资源生命周期问题 |
 
-M5 可拆成共用资源管线、Sixel、Kitty 三个独立可评审改动；只有实现并验收的协议对外启用。后续图形扩展优先 Unicode placeholders，再按需求选择 relative placements、索引格式、动画或本地 transport，不阻塞本轮静态 profile 交付。
+M5 可拆成共用资源管线、Sixel、Kitty 三个独立可评审改动；只有实现并验收的协议对外启用。Unicode placeholders 已作为后续扩展交付。relative placements、索引格式、动画和本地 transport 仍按需求评估。
 
-**组件基础完成之后**再改 demo：搜索框/上一处下一处/结果计数使用现有 controller；标签页、分屏和会话管理由应用组合多个 session/view；命令分割线、cwd 与进度显示只做 API 接线。需要 shell 自动发送 OSC 133 时，再提供可审查、显式启用的 shell hook。
+demo 使用 controller 实现历史搜索、上一处、下一处和结果计数。每个标签拥有一个 PTY 会话和控制器，配置通过 JSON 加载。命令导航使用 shell 上报的 OSC 133 标记。
 
 ## 12. 验证与交付证据
 
@@ -566,7 +566,7 @@ M5 可拆成共用资源管线、Sixel、Kitty 三个独立可评审改动；只
 
 对选择、链接命中、连字、图片层次、IME caret 和 resize 使用固定字体/尺寸的像素或几何断言。测试真实 PTY 中子进程收到的输入、回包和窗口尺寸；macOS、Linux GNU、Windows 分别验证生命周期与布局。新功能不应只在一个离屏截图里“看上去正确”。
 
-`emulator` 和 `terminal-ui` 测试覆盖常规回归；有桌面环境时继续运行现有 `demo` 窗口测试。实际应用 smoke 至少包含 shell/readline、vim/neovim、less、tmux、进度输出，以及支持 Sixel/Kitty direct mode 的图片发送工具。tmux 的图片测试注明传输模式，不把尚不支持的 Unicode placeholders 路径算作通过。
+`emulator` 和 `terminal-ui` 测试覆盖常规回归；有桌面环境时继续运行现有 `demo` 窗口测试。实际应用 smoke 至少包含 shell/readline、vim/neovim、less、tmux、进度输出，以及支持 Sixel/Kitty direct mode 的图片发送工具。tmux 的图片测试分别检查 direct graphics 分块透传和 Unicode 占位符重绘。
 
 每个里程碑交付实现、必要测试、兼容范围和基准变化。实际完成状态和验证结果见 [实现进度](implementation-progress.md)、[兼容性报告](compatibility.md) 与 [性能测量](performance.md)，不能仅凭设计条目推断已经通过验收。
 

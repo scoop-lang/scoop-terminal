@@ -13,14 +13,14 @@ internal class StoredImage(
 internal class StoredImagePlacement(
     val screen: Screen,
     var record: TerminalImagePlacement,
-    var point: TerminalTrackedRange,
+    var point: TerminalTrackedRange?,
     val reservation: ImageReservation
 ) : Closeable {
     var tail: TerminalTrackedRange? = None
     var tailRows = 0L
     var tailColumns = 0L
     public override fun close() {
-        point.close()
+        point?.close()
         tail?.close()
         tail = None
         reservation.close()
@@ -201,7 +201,7 @@ internal class TerminalImageStore(
     }
 
     fun position(entry: StoredImagePlacement): TerminalPosition? {
-        val point = anchor(entry.point) ?: return None
+        val point = anchor(entry.point ?: return None) ?: return None
         return entry.screen.resolve(point)
     }
 
@@ -235,11 +235,14 @@ internal class TerminalImageStore(
         var handle: TerminalTrackedRange? = None
         var created: StoredImagePlacement? = None
         try {
-            handle = Some(track(screen, record.anchor))
-            val entry = StoredImagePlacement(screen, record, handle!!, reservation)
+            if (!record.virtualPlacement) handle = Some(track(screen, record.anchor))
+            val entry = StoredImagePlacement(screen, record, handle, reservation)
             created = Some(entry)
             refreshTail(entry)
-            tracking.watch(entry.point.id) { changed() }
+            when (handle) {
+                case Some(val point) -> tracking.watch(point.id) { changed() }
+                case None -> {}
+            }
             placed[record.key] = entry
             when (replaced) {
                 case Some(val previous) -> removePlacement(previous.record.key, keepResource = true)
@@ -292,8 +295,9 @@ internal class TerminalImageStore(
         for (entry in placed.values)
             values.add(entry)
         for (entry in values) {
+            val original = entry.point ?: continue
             if (position(entry) != None) continue
-            val evicted = when (tracking.current(entry.point.id)) {
+            val evicted = when (tracking.current(original.id)) {
                 case Some(Invalidated(TerminalInvalidation.Evicted)) -> true
                 case _ -> false
             }
@@ -335,11 +339,11 @@ internal class TerminalImageStore(
         val keptColumn = clamp(column, 0L, entry.screen.columns - 1L)
         val point = entry.screen.anchorAt(keptRow, keptColumn, TerminalAffinity.Before)!!
         val position = entry.screen.resolve(point)!!
-        entry.point.close()
+        entry.point?.close()
         entry.tail?.close()
         entry.tail = None
         val handle = track(entry.screen, point)
-        entry.point = handle
+        entry.point = Some(handle)
         entry.record = entry
             .record.{
                 anchor: point,
@@ -588,11 +592,18 @@ internal class TerminalImageStore(
     fun makeRoom(bytes: Long, active: Screen, protectedKey: Long = 0L) {
         if (bytes < 0L || bytes > memory.limits.maxCpuBytes)
             imageFailure(TerminalImageFailure.Limit, "image request exceeds CPU budget")
+        if (bytes <= memory.limits.maxCpuBytes - memory.bytes) return
+        val protectedVirtual = visibleVirtualImages(active)
         while (bytes > memory.limits.maxCpuBytes - memory.bytes) {
             var candidate: StoredImage? = None
             var unplaced = false
             for (entry in resources.values) {
-                if (entry.image.key == protectedKey) continue
+                if (entry.image.key ==
+                    protectedKey ||
+                    protectedVirtual[entry.image.key] ==
+                    Some(true)
+                )
+                    continue
                 val empty = !hasPlacements(entry.image.key)
                 if (!empty && visible(entry.image.key, active)) continue
                 if (candidate?.age ==
@@ -611,6 +622,31 @@ internal class TerminalImageStore(
                 )
             removeResource(selected.image.key)
         }
+    }
+
+    private fun visibleVirtualImages(screen: Screen): HashMap<Long, Boolean> {
+        val images = HashMap<Long, Boolean>()
+        val prototypes = HashMap<Long, TerminalImagePlacement>()
+        for (entry in placed.values) {
+            val placement = entry.record
+            if (entry.screen !== screen || !placement.virtualPlacement) continue
+            val image = resources[placement.imageKey] ?: continue
+            registerVirtualPlacement(prototypes, image.image.imageId, placement)
+        }
+        if (prototypes.size > 0L) {
+            val first = screen.historySize
+            for (
+                span in placeholderRows(
+                    prototypes,
+                    screen.lines(first, screen.rows),
+                    first,
+                    cellWidth.toDouble(),
+                    cellHeight.toDouble()
+                )
+            )
+                images[span.placement.imageKey] = true
+        }
+        return images
     }
 
     private fun visible(key: Long, active: Screen): Boolean {
@@ -635,7 +671,10 @@ internal class TerminalImageStore(
         var adopted = false
         try {
             for (entry in visible) {
-                val point = anchor(entry.point) ?: continue
+                val point = if (entry.record.virtualPlacement)
+                    entry.record.anchor
+                else
+                    anchor(entry.point!!) ?: continue
                 val resource = resources[entry.record.imageKey] ?: continue
                 records.add(entry.record.{anchor: point})
                 if (used[resource.image.key] == None) {
