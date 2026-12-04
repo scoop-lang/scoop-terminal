@@ -10,11 +10,14 @@ fun main() {
     val first = initialProfile(arguments(), config.defaultProfile)
     val application = Application(applicationOptions { lastWindowPolicy = LastWindowPolicy.Exit })
     val demo = DemoApplication(config, first)
-    UiHost { host, active, event -> demo.event(host, active, event) }
-        .use { host -> application.runWithAsyncio(host) }
+    context(demo.theme) {
+        UiHost { host, active, event -> demo.event(host, active, event) }
+            .use { host -> application.runWithAsyncio(host) }
+    }
 }
 
 private class DemoApplication(private val settings: DemoSettings, private val first: ShellProfile) {
+    val theme = demoTheme()
     private var workspace: TerminalWorkspace? = None
 
     fun event(host: UiHost, active: ActiveApplication, event: ApplicationEvent) {
@@ -28,9 +31,12 @@ private class DemoApplication(private val settings: DemoSettings, private val fi
                             size = LogicalSize(1000.0, 660.0)
                         }
                     )
-                val workspace = TerminalWorkspace(settings, window, currentApplicationScope()) {
-                    active.requestExit()
-                }
+                val workspace = TerminalWorkspace(
+                    settings,
+                    window,
+                    currentApplicationScope(),
+                    theme
+                ) { active.requestExit() }
                 this.workspace = Some(workspace)
                 workspace.open(first)
                 host.attach(window, { scope -> WorkspaceView(workspace, scope) })

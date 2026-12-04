@@ -2,6 +2,7 @@ package scoop.terminal.demo
 
 import scoop.collections.HashMap
 import scoop.graphics.Color
+import scoop.graphics.text.FontFeature
 import scoop.json.*
 import scoop.platform.env.*
 import scoop.platform.fs.*
@@ -169,12 +170,28 @@ internal fun parseSettings(
         throw IllegalArgumentException(Some("fontSize or historySize outside supported range"))
     val defaults = TerminalAppearance()
     val families = when (val name = root["fontFace"]) {
-        case Some(val value) -> [value.asString(), "monospace"]
-        case None -> ["Cascadia Mono", "Menlo", "Consolas", "DejaVu Sans Mono", "monospace"]
+        case Some(val value) -> {
+            val family = value.asString()
+            if (family == "") throw IllegalArgumentException(Some("fontFace must be nonempty"))
+            [family, "monospace"]
+        }
+
+        case None ->
+            [
+                "Cascadia Code",
+                "Fira Code",
+                "Cascadia Mono",
+                "Menlo",
+                "Consolas",
+                "DejaVu Sans Mono",
+                "monospace"
+            ]
     }
+    val features = configuredFontFeatures(root["fontFeatures"])
     val theme = defaults.{
         families: families,
         fontSize: fontSize,
+        fontFeatures: features,
         background: color("background", Color(0.047, 0.047, 0.047)),
         foreground: color("foreground", Color(0.8, 0.8, 0.8))
     }
@@ -194,7 +211,8 @@ internal fun loadSettings(path: Path): DemoSettings {
     val shell = defaultShell()
     val term = autoTerm()
     return try {
-        val root = if (path.exists()) Json.parse(path.readText()) else Json.parse("{}")
+        ensureSettingsFile(path)
+        val root = Json.parse(path.readText())
         parseSettings(root, path, shell, term)
     } catch (error: Exception) {
         val defaults = parseSettings(Json.parse("{}"), path, shell, term)
@@ -205,7 +223,7 @@ internal fun loadSettings(path: Path): DemoSettings {
     }
 }
 
-internal fun editSettingsFile(path: Path) {
+internal fun ensureSettingsFile(path: Path) {
     if (!path.exists()) {
         path.parent?.createDirectories()
         try {
@@ -218,7 +236,12 @@ internal fun editSettingsFile(path: Path) {
                     file
                         .writeText(
                             """{
+  "fontFace": "Cascadia Code",
   "fontSize": 14,
+  "fontFeatures": {
+    "liga": 1,
+    "calt": 1
+  },
   "background": "#0C0C0C",
   "foreground": "#CCCCCC",
   "historySize": 10000
@@ -230,6 +253,10 @@ internal fun editSettingsFile(path: Path) {
             if (error.kind != PlatformErrorKind.AlreadyExists) throw error
         }
     }
+}
+
+internal fun editSettingsFile(path: Path) {
+    ensureSettingsFile(path)
     val app = when (operatingSystem) {
         case Darwin -> "/usr/bin/open"
         case Windows -> "explorer.exe"
@@ -243,6 +270,33 @@ internal fun editSettingsFile(path: Path) {
     val status = launch.spawn(searchPath = true).use { it.wait() }
     if (operatingSystem != OperatingSystem.Windows && status != ExitStatus.Exited(0))
         throw IllegalStateException(Some("无法打开配置文件 " + path.toOsString().decodeUtf8Lossy()))
+}
+
+private fun configuredFontFeatures(configured: JsonValue?): Array<FontFeature> {
+    val value = configured ?: return []
+    if (value.kind != JsonValueKind.Object)
+        throw IllegalArgumentException(Some("fontFeatures must be an object"))
+    val features = ArrayList<FontFeature>()
+    for ((tag, setting) in value.members()) {
+        if (tag.byteLength != 4L)
+            throw IllegalArgumentException(Some("fontFeatures tags require four ASCII characters"))
+        for (character in tag)
+            if (character.code < 32 || character.code > 126)
+                throw IllegalArgumentException(Some("invalid fontFeatures tag: " + tag))
+        val number = try {
+            setting.asLong()
+        } catch (error: Exception) {
+            throw IllegalArgumentException(
+                Some("fontFeatures." + tag + " requires a nonnegative integer")
+            )
+        }
+        if (number < 0L || number > Int.MAX_VALUE.toLong())
+            throw IllegalArgumentException(
+                Some("fontFeatures." + tag + " outside supported integer range")
+            )
+        features.add(FontFeature(tag, number.toInt()))
+    }
+    return features.toArray()
 }
 
 internal fun initialProfile(args: Array<OsString>, fallback: ShellProfile): ShellProfile {

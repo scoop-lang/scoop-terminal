@@ -5,6 +5,7 @@ import scoop.graphics.Point
 import scoop.platform.fs.Path
 import scoop.platform.process.*
 import scoop.platform.system.*
+import scoop.platform.time.MonotonicTimeSource
 import scoop.surface.FrameSubmission
 import scoop.terminal.emulator.*
 import scoop.test.*
@@ -30,6 +31,7 @@ private class DecorationProbe {
     var measures = 0L
     var frames = 0L
     private var title = ""
+    private var textInputEnabled = false
 
     fun event(host: UiHost, active: ActiveApplication, event: ApplicationEvent) {
         when (event) {
@@ -42,6 +44,8 @@ private class DecorationProbe {
                             active.requestExit()
                         }
                     }
+            case Window(_, WindowEvent.TextInput(TextInputEvent.Enabled(_))) ->
+                textInputEnabled = true
             else -> {}
         }
     }
@@ -70,7 +74,15 @@ private class DecorationProbe {
             mounted = host
                 .attach(window, { scope -> DecorationRoot(session, controller, probe, scope) })
             window.requestFocus()
-            awaitDecoration { title == "ready" && frames > 0L && session.reading.columns != 80L }
+            awaitDecoration {
+                title ==
+                    "ready" &&
+                    frames >
+                    0L &&
+                    session.reading.columns !=
+                    80L &&
+                    textInputEnabled
+            }
             currentEventLoop().sleep(Duration.milliseconds(100L))
             val baseline = measures
             val initial = session.reading
@@ -80,23 +92,57 @@ private class DecorationProbe {
             awaitDecoration { frames > first }
             assertEquals(Some("$ old"), controller.copySelection())
             assertEquals(baseline, measures, Some("selection should request only a frame"))
+            decorationKey(host, active, window, KeyCode.ShiftLeft, NamedKey.Shift)
+            assertEquals(Some("$ old"), controller.copySelection())
             val selected = frames
-            controller.clearSelection()
+            decorationKey(host, active, window, KeyCode.ArrowLeft, NamedKey.ArrowLeft)
+            assertEquals(None, controller.selection?.mode)
             awaitDecoration { frames > selected }
-            assertEquals(baseline, measures, Some("clearing selection should keep text layout"))
+            assertEquals(
+                baseline,
+                measures,
+                Some("input should clear selection without text layout")
+            )
+            assertTrue(controller.select(range))
+            val beforeText = frames
+            decorationText(
+                host,
+                active,
+                window,
+                TextInputOperation.Commit("mark", TextReplacement.CurrentSelection)
+            )
+            assertEquals(None, controller.selection?.mode)
+            awaitDecoration { frames > beforeText }
+            val committedBaseline = measures
             val prompt = TerminalRange(initial.anchorAt(1L, 0L)!!, initial.anchorAt(1L, 1L)!!)
             val bounds = controller.rectsFor(prompt)!!.rects[0L]
             val point = Point(bounds.x + 1.0, bounds.y + 1.0)
             assertEquals(None, controller.commandAt(point)?.id)
-            session.send(TerminalInput.Text("mark\r"))
+            session.send(TerminalInput.Text("\r"))
             awaitDecoration {
                 title == "marked" && controller.commandAt(point)?.separator == Some(true)
             }
             assertEquals(initial.screenRevision, session.reading.screenRevision)
             assertEquals(
-                baseline,
+                committedBaseline,
                 measures,
                 Some("OSC 133 should update metadata and decoration only")
+            )
+            assertTrue(controller.select(range))
+            val beforePreedit = frames
+            decorationText(
+                host,
+                active,
+                window,
+                TextInputOperation.Preedit("中", None, TextReplacement.CurrentSelection)
+            )
+            assertEquals(None, controller.selection?.mode)
+            awaitDecoration { frames > beforePreedit }
+            decorationText(
+                host,
+                active,
+                window,
+                TextInputOperation.Preedit("", None, TextReplacement.CurrentSelection)
             )
             session.send(TerminalInput.Text("exit\r"))
             awaitDecoration {
@@ -117,6 +163,41 @@ private class DecorationProbe {
             session.close()
         }
     }
+}
+
+private fun decorationKey(
+    host: UiHost,
+    app: ActiveApplication,
+    window: Window,
+    code: KeyCode,
+    key: NamedKey
+) {
+    val sides = ModifierSides(None, None)
+    val modifiers = Modifiers(false, false, false, false, false, false, sides, sides, sides, sides)
+    for (phase in [ElementState.Pressed, ElementState.Released]) {
+        val event = KeyEvent(
+            PhysicalKey.Code(code), LogicalKey.Named(key), KeyLocation.Standard,
+            phase, false, modifiers, false, InputTime.Observed(MonotonicTimeSource.now())
+        )
+        host.onEvent(app, ApplicationEvent.Window(window.id, WindowEvent.Keyboard(event)))
+    }
+}
+
+private fun decorationText(
+    host: UiHost,
+    app: ActiveApplication,
+    window: Window,
+    operation: TextInputOperation
+) {
+    host
+        .onEvent(
+            app,
+            ApplicationEvent
+                .Window(
+                    window.id,
+                    WindowEvent.TextInput(TextInputEvent.Edit(TextInputBatch(None, [operation])))
+                )
+        )
 }
 
 private class DecorationRoot(

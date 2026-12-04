@@ -34,6 +34,8 @@ OSC 133 的 A/B/C/D 标记生成命令块，可从 `reading.commands(start, coun
 
 视图支持双击按 Unicode 词选择、三击按逻辑行选择、Shift 扩展、Alt 矩形选择和越界拖动自动滚动。`TerminalViewOptions.additionalWordCharacters` 可增加路径／标识符字符。主备屏分别保留滚动与选择；矩形在重排后仍按原各行文字范围复制。`TerminalCopyOptions(trimPadding = false)` 可保留网格补齐空白，默认只去掉这些补齐格，始终保留显式输出的空格。
 
+视图收到文字提交、输入法预编辑、终端按键或粘贴时清除当前选区，并停止选区拖动及自动滚动。复制快捷键和单纯修饰键保留选区；后台输出不触发这项输入行为。
+
 文字缓存持有独立字体副本，按 LRU 局部淘汰；默认最多 1024 项、16 MiB 估算权重。正在展示的帧独立持有其排版引用，淘汰不会关闭帧仍需使用的资源；字体来源更新或关闭后，旧帧的延迟光标排版仍使用原字体。
 
 `TerminalAppearance.ligatures` 默认为 `TerminalLigatures.Enabled`，也可设为 `Disabled` 或 `AtCursor`。后者将光标所在字素与相邻文字分开排版，其他 run 继续复用。`fontFeatures` 接受 OpenType 特性；Disabled 会覆盖 `liga`、`clig`、`calt`、`dlig` 为 0，其他显式特性仍保留。连字只改变字形，复制、搜索、命中和光标继续使用终端列；不满足逐列 caret 校验的文本退回逐字素绘制。
@@ -46,7 +48,7 @@ Sixel 支持私有／共享调色板、透明背景、像素比例、80／1070�
 
 ## 开发
 
-使用包含伪终端接口、Unicode 17 字素／宽度、纯文本 `scoop.charset.wordBoundaries`、`FontCollection.copy()`、严格 PNG 解码及 `Canvas.clipRect(..., antiAlias = false)` 的 Scoop 工具链。使用 Scoop 源码仓库的开发 sysroot 时显式传入其路径；本轮修复的上游 PR 和验证版本见兼容性及实现进度文档。
+使用包含伪终端接口、Unicode 17 字素／宽度、纯文本 `scoop.charset.wordBoundaries`、`FontCollection.copy()`、严格 PNG 解码及 `Canvas.clipRect(..., antiAlias = false)` 的 Scoop 工具链。demo 另需系统窗后毛玻璃的 `Window.backdropCapabilities()`／`setBlur()` 及 UI `glassMaterial()` 接口。使用 Scoop 源码仓库的开发 sysroot 时显式传入其路径；本轮修复的上游 PR 和验证版本见兼容性及实现进度文档。
 
 ```sh
 scoop --sysroot ../scoop/sysroot test --release emulator
@@ -60,6 +62,8 @@ scoop --sysroot ../scoop/sysroot run --release demo
 
 标题栏的 **+** 打开默认 shell，下拉菜单可选其他配置、搜索历史、跳到上一条命令、复制上次输出或打开配置文件。每个标签独占 PTY、控制器和搜索状态。切换后，后台程序继续运行。退出码显示在终端底部，最后一屏仍可选择和查找，点「重新启动」可重新打开同一配置。
 
+标题栏采用 Windows Terminal 风格的圆角标签和紧凑操作按钮。macOS／支持 Desktop Acrylic 的 Windows 使用 Scoop 系统窗后毛玻璃，其他平台使用实色背景；菜单使用 Scoop UI 玻璃材质。应用入口与窗口共用已绑定的主题，菜单关闭后恢复当前终端或查找框的输入焦点。
+
 | 操作 | 快捷键 |
 | --- | --- |
 | 新建、关闭、查找 | Ctrl+Shift+T、W、F。macOS 也支持 ⌘T、⌘W、⌘F |
@@ -72,9 +76,11 @@ scoop --sysroot ../scoop/sysroot run --release demo
 
 ### 配置文件
 
-下拉菜单中的「打开配置文件」会在首次使用时创建含外观和历史参数的 JSON，并保留平台默认的 shell 列表。Unix 默认路径为 `${XDG_CONFIG_HOME:-$HOME/.config}/scoop-terminal/settings.json`，Windows 为 `%LOCALAPPDATA%\scoop-terminal\settings.json`。可通过 `SCOOP_TERMINAL_CONFIG` 指定其他路径。重启 demo 后读取修改。
+demo 首次启动时自动创建含字体、OpenType feature、外观和历史参数的 JSON，并保留平台默认的 shell 列表。下拉菜单中的「打开配置文件」可直接编辑它。Unix 默认路径为 `${XDG_CONFIG_HOME:-$HOME/.config}/scoop-terminal/settings.json`，Windows 为 `%LOCALAPPDATA%\scoop-terminal\settings.json`。可通过 `SCOOP_TERMINAL_CONFIG` 指定其他路径。重启 demo 后读取修改；已有文件不会被默认配置覆盖。
 
-`profiles` 定义可选 shell。`name` 是唯一名称，`command` 是可执行文件和参数组成的数组，省略时启动系统 shell。`startingDirectory` 可使用绝对路径或相对于配置文件的路径。`defaultProfile` 指定 **+** 打开的配置。全局可设置 `fontFace`、`fontSize`、`foreground`、`background`、`historySize` 和 `term`。Unix 自动探测已安装的 `scoop-terminal` terminfo，找不到时使用 `xterm-256color`。[示例配置](demo/settings.example.json)
+`profiles` 定义可选 shell。`name` 是唯一名称，`command` 是可执行文件和参数组成的数组，省略时启动系统 shell。`startingDirectory` 可使用绝对路径或相对于配置文件的路径。`defaultProfile` 指定 **+** 打开的配置。全局可设置 `fontFace`、`fontSize`、`fontFeatures`、`foreground`、`background`、`historySize` 和 `term`。Unix 自动探测已安装的 `scoop-terminal` terminfo，找不到时使用 `xterm-256color`。[示例配置](demo/settings.example.json)
+
+`fontFace` 使用已安装字体的 family 名称；要显示连字，选择 Cascadia Code、Fira Code 等支持连字的字体。`fontFeatures` 是 OpenType tag 到非负整数的对象，例如 `{"liga": 1, "calt": 1, "ss01": 1}`；每个 tag 是四个可打印 ASCII 字符，`1` 开启、`0` 关闭，部分 feature 允许其他选择值。核心默认允许连字，demo 直接通过 feature 控制，不另设 `ligatures` 开关。Fira Code 的编程连字主要使用 `calt`；要关闭全部连字，可将 `liga`、`clig`、`calt`、`dlig` 都设为 `0`。无效配置会保留文件并在窗口中提示使用了默认设置。
 
 ### Shell 集成
 

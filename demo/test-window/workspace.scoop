@@ -174,7 +174,7 @@ private fun workspaceKey(
     }
 }
 
-private fun workspaceProgram(): ShellProfile {
+internal fun workspaceProgram(): ShellProfile {
     val command = if (operatingSystem == OperatingSystem.Windows)
         [
             "powershell.exe",

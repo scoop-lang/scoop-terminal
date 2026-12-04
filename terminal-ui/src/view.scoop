@@ -102,11 +102,26 @@ private class TerminalViewElement(
                 scope.requestFrame()
             }
         }
-    private val composition = TerminalComposition(
+    private val composition: TerminalComposition = TerminalComposition(
         scope.nativeWindow, area,
-        { value -> session.send(TerminalInput.Text(value)) },
-        { if (scope.isMounted) scope.requestLayout() }
+        { value -> sendUserInput(TerminalInput.Text(value)) },
+        {
+            if (composition.text != "") clearInputSelection()
+            if (scope.isMounted) scope.requestLayout()
+        }
     )
+
+    private fun clearInputSelection() {
+        if (selecting) area.scope.cancelPointerClaim()
+        selecting = false
+        stopSelectionScroll()
+        controller.clearSelection()
+    }
+
+    private fun sendUserInput(input: TerminalInput) {
+        session.send(input)
+        clearInputSelection()
+    }
 
     public override fun onMount() {
         area.scope.defaultAction = area.scope.handler
@@ -599,7 +614,10 @@ private class TerminalViewElement(
             }
             if (event.state == ElementState.Pressed && !event.isRepeat) {
                 cancelledPasteKey = session.cancelPastes()
-                if (cancelledPasteKey) return true
+                if (cancelledPasteKey) {
+                    clearInputSelection()
+                    return true
+                }
             } else if (cancelledPasteKey) return true
         }
         val shortcut = if (operatingSystem == OperatingSystem.Darwin)
@@ -627,6 +645,7 @@ private class TerminalViewElement(
             TerminalKeyAction.Release
         else if (event.isRepeat) TerminalKeyAction.Repeat else TerminalKeyAction.Press
         session.send(TerminalInput.KeyEvent(key, modifiers.terminalModifiers(), action))
+        if (action != TerminalKeyAction.Release) clearInputSelection()
         return true
     }
 
@@ -639,7 +658,10 @@ private class TerminalViewElement(
 
         case Paste -> {
             val text = scope.nativeWindow.clipboard.readText()
-            if (text != None) session.pasteFromView(text!!)
+            if (text != None && text!! != "") {
+                session.pasteFromView(text!!)
+                clearInputSelection()
+            }
             true
         }
 
@@ -866,7 +888,7 @@ private class TerminalViewElement(
         }
         if (!modifiers.shift && session.alternateScroll && frame.atBottom && steps != 0L) {
             for (index in 0L..<(if (steps > 0L) steps else -steps))
-                session.send(TerminalInput.AlternateScroll(steps > 0L))
+                sendUserInput(TerminalInput.AlternateScroll(steps > 0L))
             return true
         }
         if (controller.scroll(-steps)) {
