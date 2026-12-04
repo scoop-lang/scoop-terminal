@@ -9,6 +9,14 @@ kind = "executable"
 [[sources]]
 path = "src"
 
+[[sources]]
+path = "platform/macos"
+when = { os = ["darwin"] }
+
+[[sources]]
+path = "platform/desktop"
+when = { os = ["linux", "windows"] }
+
 [dependencies]
 "scoop:scoop.core" = "0.1.0"
 "scoop:scoop.std" = "0.1.0"
@@ -18,11 +26,17 @@ path = "src"
 "scoop:scoop.window" = "0.1.0"
 "scoop:scoop.window.asyncio" = "0.1.0"
 "scoop:scoop.ui.terminal" = { version = "0.1.0", path = "../terminal-ui" }
-
-[test-dependencies]
+"scoop:scoop.json" = "0.1.0"
+"scoop:scoop.graphics.svg" = "0.1.0"
+"scoop:scoop.icons.lucide" = "0.1.0"
+"scoop:scoop.ui.component" = "0.1.0"
+"scoop:scoop.ui.style" = "0.1.0"
+"scoop:scoop.ui.style.fluent" = "0.1.0"
 "scoop:scoop.graphics" = "0.1.0"
 "scoop:scoop.surface" = "0.1.0"
 "scoop:scoop.terminal.emulator" = { version = "0.1.0", path = "../emulator" }
+
+[test-dependencies]
 "scoop:scoop.test" = "0.1.0"
 
 [[test.sources]]

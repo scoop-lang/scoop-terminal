@@ -1,0 +1,11 @@
+{
+  "defaultProfile": "System shell",
+  "profiles": [
+    { "name": "System shell" }
+  ],
+  "fontFace": "Cascadia Mono",
+  "fontSize": 14,
+  "background": "#0C0C0C",
+  "foreground": "#CCCCCC",
+  "historySize": 10000
+}
