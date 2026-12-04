@@ -8,11 +8,10 @@ import scoop.terminal.emulator.*
 import scoop.ui.*
 import scoop.ui.component.*
 import scoop.ui.style.*
-import scoop.ui.style.fluent.fluentTheme
 import scoop.ui.terminal.*
 import scoop.window.*
 
-internal val tabWidth = 172.0
+internal val tabWidth = 196.0
 
 internal class DemoTab(val key: ViewKey, val profile: ShellProfile) {
     val title = state(profile.name)
@@ -41,9 +40,9 @@ internal class TerminalWorkspace(
     val settings: DemoSettings,
     val window: Window,
     val jobs: CoroutineScope,
+    val theme: ThemeSource = demoTheme(),
     private val exit: () -> Unit
 ) {
-    val theme = ThemeSource(fluentTheme(ThemeMode.Dark))
     val tabs = state<Array<DemoTab>>([])
     private val active = state<DemoTab?>(None)
     val strip = ScrollState()
@@ -52,9 +51,7 @@ internal class TerminalWorkspace(
     private var counter = 0L
     var closing = false
     val selected: DemoTab? get() = active.value
-    init {
-        configureDemoWindow(window)
-    }
+    val blurredTitleBar = configureDemoBackdrop(window)
 
     fun open(profile: ShellProfile) {
         if (closing) return
@@ -129,7 +126,11 @@ internal class TerminalWorkspace(
         val tab = list[index]
         active.value = Some(tab)
         window.setTitle(tab.title.value + " — Scoop Terminal")
-        strip.reveal(Rect(index.toDouble() * tabWidth, 0.0, tabWidth, 38.0))
+        strip.reveal(Rect(index.toDouble() * tabWidth, 0.0, tabWidth, tabHeight))
+        focusSelected()
+    }
+    fun focusSelected() {
+        val tab = selected ?: return
         if (tab.find?.opened?.value == Some(true))
             tab.find?.focus?.requestFocus()
         else

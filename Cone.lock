@@ -355,6 +355,7 @@ dependencies = [
     "scoop:scoop.asyncio:0.1.0",
     "scoop:scoop.core:0.1.0",
     "scoop:scoop.graphics.svg:0.1.0",
+    "scoop:scoop.graphics.text:0.1.0",
     "scoop:scoop.graphics:0.1.0",
     "scoop:scoop.icons.lucide:0.1.0",
     "scoop:scoop.json:0.1.0",
@@ -741,6 +742,7 @@ dependencies = [
     "scoop:scoop.asyncio:0.1.0",
     "scoop:scoop.core:0.1.0",
     "scoop:scoop.graphics.svg:0.1.0",
+    "scoop:scoop.graphics.text:0.1.0",
     "scoop:scoop.graphics:0.1.0",
     "scoop:scoop.icons.lucide:0.1.0",
     "scoop:scoop.json:0.1.0",
@@ -756,7 +758,10 @@ dependencies = [
     "scoop:scoop.window.asyncio:0.1.0",
     "scoop:scoop.window:0.1.0",
 ]
-test-dependencies = ["scoop:scoop.test:0.1.0"]
+test-dependencies = [
+    "scoop:scoop.math:0.1.0",
+    "scoop:scoop.test:0.1.0",
+]
 
 [resolutions.nodes.source]
 kind = "path"
