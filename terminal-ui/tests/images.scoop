@@ -202,6 +202,64 @@ private class TerminalImagePaintTest {
         assertEquals(0L, images.retainedBytes)
     }
 
+    @Test fun placeholderRedrawMovesOnlyTheRequestedImageCells() {
+        val terminal = imageTestTerminal(kitty = true)
+        val mark = 0x10eeee.toChar().toString()
+        terminal
+            .feed(
+                (
+                    "\u001b_Ga=T,U=1,i=42,p=7,c=2,r=1,f=24,s=2,v=1;/wAAAAD/\u001b\\" +
+                        "\u001b[38;5;42;58;5;7m" +
+                        mark +
+                        mark
+                )
+                    .toByteArray()
+            )
+        val images = TerminalImageCache()
+        FontCollection()
+            .use { fonts ->
+                val glyphs = TerminalGlyphCache(fonts, TerminalAppearance())
+                try {
+                    for (pass in 0L..1L) {
+                        imageTestFrame(terminal.reading, images, glyphs)
+                            .use { frame ->
+                                frame.shape([], "")
+                                RasterSurface(128, 64)
+                                    .use { surface ->
+                                        surface.draw { canvas -> frame.drawScreen(canvas) }
+                                        val pixels = surface.readPixels()
+                                        assertImageTestPixel(
+                                            pixels,
+                                            128L,
+                                            3L,
+                                            3L,
+                                            if (pass == 0L) 255 else 0,
+                                            0,
+                                            0
+                                        )
+                                        assertImageTestPixel(
+                                            pixels,
+                                            128L,
+                                            if (pass == 0L) 12L else 36L,
+                                            if (pass == 0L) 3L else 19L,
+                                            0,
+                                            0,
+                                            255
+                                        )
+                                    }
+                            }
+                        terminal
+                            .feed(("\u001b[2J\u001b[2;5H" + mark + "\u0305\u030d").toByteArray())
+                    }
+                    assertEquals(1L, images.uploadCount)
+                } finally {
+                    glyphs.release();
+                    images.close();
+                    terminal.close()
+                }
+            }
+    }
+
     @Test fun visibleTilesUseDevicePixelsClipAtTheViewportAndOutliveCpuImages() {
         val terminal = imageTestTerminal()
         terminal.resize(16L, 4L, pixels = Some(TerminalPixelSize(256L, 128L, 16L, 32L)))
@@ -430,13 +488,13 @@ private class TerminalImagePaintTest {
     }
 }
 
-private fun imageTestTerminal(): Terminal {
+private fun imageTestTerminal(kitty: Boolean = false): Terminal {
     val terminal = Terminal(
         16L, 4L, colors = TerminalColors(
             foreground = TerminalRgb(65535, 65535, 65535),
             background = TerminalRgb(0, 0, 0), cursor = TerminalRgb(65535, 65535, 65535)
         ),
-        graphics = TerminalGraphicsSupport(sixel = true)
+        graphics = TerminalGraphicsSupport(sixel = true, kitty = kitty)
     )
     terminal.resize(16L, 4L, pixels = Some(TerminalPixelSize(128L, 64L, 8L, 16L)))
     return terminal

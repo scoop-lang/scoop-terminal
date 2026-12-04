@@ -35,7 +35,8 @@ public struct TerminalImagePlacement(
     val clipLeft: Double = 0.0,
     val clipTop: Double = 0.0,
     val clipRight: Double = 1.0,
-    val clipBottom: Double = 1.0
+    val clipBottom: Double = 1.0,
+    val virtualPlacement: Boolean = false
 )
 
 /** An owned CPU upload result. bytes is borrowed for this lease's lifetime. */

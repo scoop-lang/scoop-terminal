@@ -39,8 +39,8 @@ private class TerminalWorkerSessionTest {
                 val session = TerminalEmulatorSession(model, pty)
                 session.launch(this)
                 try {
-                    awaitSessionTest { !sessionRunning(session.state) }
-                    assertSessionExit(session.state, 7)
+                    assertSessionExit(session.awaitExit(), 7)
+                    assertSessionExit(session.awaitExit(), 7)
                     val query = session.search("TAIL")
                     try {
                         val page = query.nextPage()
@@ -53,6 +53,55 @@ private class TerminalWorkerSessionTest {
                     session.close()
                 }
                 assertTrue(model.executor.isTerminated)
+            }
+    }
+
+    @Test fun blockedWriterAppliesBackpressureAndCancellationPreservesTheStream() {
+        eventLoop()
+            .run {
+                val pty = SessionTestPty()
+                val gate = Channel<Unit>(1L)
+                pty.writeGate = Some(gate)
+                val model = TerminalModel.create { Terminal(16L, 3L) }
+                val session = TerminalEmulatorSession(
+                    model,
+                    pty,
+                    writeLimits = TerminalWriteLimits(
+                        maxQueuedBytes = 8192L, maxEntries = 1L, maxPasteBytes = 30000L, maxPastes =
+                            1L
+                    )
+                )
+                session.launch(this)
+                try {
+                    pty.emit("\u001b[?2004h")
+                    awaitSessionTest { model.current.bracketedPaste }
+                    val text = StringBuilder()
+                    for (i in 0L..<5000L)
+                        text.append("界")
+                    val paste = session.paste(text.toString())
+                    awaitSessionTest { pty.waitingToWrite }
+                    assertFailsWith<IllegalStateException> {
+                        session.paste("extra");
+                        Unit
+                    }
+                    session.send(TerminalInput.Text("after"))
+                    assertTrue(session.cancelPastes())
+                    assertFalse(session.cancelPastes())
+                    gate.send(Unit)
+                    val expected = StringBuilder()
+                    expected.append("\u001b[200~")
+                    for (i in 0L..<2044L)
+                        expected.append("界")
+                    expected.append("\u001b[201~after")
+                    awaitSessionTest { pty.writtenBytes >= expected.toString().byteLength }
+                    assertEquals(expected.toString(), pty.writtenText())
+                    assertTrue(paste.finished)
+                    pty.exit(0)
+                    assertSessionExit(session.awaitExit(), 0)
+                } finally {
+                    gate.close();
+                    session.close()
+                }
             }
     }
 
@@ -289,6 +338,8 @@ private class SessionTestPty : AsyncPty {
     private val output = Channel<Array<Byte>>(8L)
     private val ended = Channel<Unit>(0L)
     private val written = ArrayList<Byte>()
+    var writeGate: Channel<Unit>? = None
+    var waitingToWrite = false
     private var status: ExitStatus? = None
     private var pending: Array<Byte> = []
     private var offset = 0L
@@ -320,6 +371,15 @@ private class SessionTestPty : AsyncPty {
     public override suspend fun writeFrom(buffer: NativeByteBuffer, count: Long): Long {
         assertEquals(owner, currentThreadId())
         if (closed) throw IoClosedException()
+        when (val gate = writeGate) {
+            case Some(val value) -> {
+                waitingToWrite = true;
+                value.receiveOrNone();
+                writeGate = None
+            }
+
+            case None -> {}
+        }
         // Short writes exercise the real session's writeFully path and ordered queue.
         val amount = clamp(count, 0L, 3L)
         for (byte in buffer.readBytes(amount))

@@ -1,6 +1,7 @@
 package scoop.ui.terminal
 
 import scoop.terminal.emulator.*
+import scoop.ui.FocusHandle
 
 /** Component behavior only; URI policy and any preview belong to the embedding application. */
 public struct TerminalViewOptions(
@@ -9,7 +10,8 @@ public struct TerminalViewOptions(
     val commandSeparators: Boolean = false,
     val additionalWordCharacters: String = "",
     val imageCacheLimits: TerminalImageCacheLimits = TerminalImageCacheLimits(),
-    val onImageError: (Throwable) -> Unit = {}
+    val onImageError: (Throwable) -> Unit = {},
+    val focusHandle: FocusHandle? = None
 )
 
 private struct LinkPress(

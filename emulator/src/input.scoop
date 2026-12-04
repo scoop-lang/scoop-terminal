@@ -3,7 +3,10 @@ package scoop.terminal.emulator
 public struct TerminalModifiers(
     val shift: Boolean = false,
     val alt: Boolean = false,
-    val control: Boolean = false
+    val control: Boolean = false,
+    val superKey: Boolean = false,
+    val capsLock: Boolean = false,
+    val numLock: Boolean = false
 )
 
 public enum TerminalKey {
@@ -33,7 +36,12 @@ public struct TerminalMouse(
 )
 
 public enum TerminalInput {
-    Text(String), Key(TerminalKey, TerminalModifiers), Paste(String), Focus(Boolean), Mouse(
+    Text(String), Key(TerminalKey, TerminalModifiers), KeyEvent(
+        TerminalKey,
+        TerminalModifiers,
+        TerminalKeyAction
+    ),
+    AlternateScroll(Boolean), Paste(String), Focus(Boolean), Mouse(
         TerminalMouse
     )
 }
@@ -42,7 +50,15 @@ internal fun encode(terminal: TerminalState, input: TerminalInput): Array<Byte> 
     val modes = terminal.modes
     val text = when (input) {
         case Text(val value) -> value
-        case Key(val key, val modifiers) -> keySequence(key, modifiers, modes)
+        case Key(val key, val modifiers) ->
+            keyboardSequence(terminal, key, modifiers, TerminalKeyAction.Press)
+        case KeyEvent(val key, val modifiers, val action) ->
+            keyboardSequence(terminal, key, modifiers, action)
+        case AlternateScroll(val up) ->
+            if (terminal.alternateScreen && modes.alternateScroll && modes.mouseTracking == 0)
+                cursorKey(if (up) 'A' else 'B', 1, modes.applicationCursor)
+            else
+                ""
         case Paste(val value) ->
             if (modes.bracketedPaste) "\u001b[200~" + value + "\u001b[201~" else value
         case Focus(val focused) ->
@@ -52,7 +68,7 @@ internal fun encode(terminal: TerminalState, input: TerminalInput): Array<Byte> 
     return text.toByteArray()
 }
 
-private fun keySequence(
+internal fun keySequence(
     key: TerminalKey,
     modifiers: TerminalModifiers,
     modes: TerminalModes

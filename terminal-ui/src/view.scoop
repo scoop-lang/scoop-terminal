@@ -80,7 +80,8 @@ private class TerminalViewElement(
     private var horizontalWheelRemainder = 0.0
     private val area = scope
         .createArea(focusable = true, textInput = true) { context, event -> route(context, event) }
-    private val focus = scope.focusTarget(area)
+    private val focus = scope
+        .focusTarget(area, FocusOptions(handle = props.value.options.focusHandle))
     private val semantics = scope.semantics(SemanticRole.Text)
     private var cursorBlinkVisible = true
     private var textBlinkVisible = true
@@ -147,6 +148,16 @@ private class TerminalViewElement(
 
     public override fun update(): UiInvalidation {
         val appearance = props.value.appearance
+        val handle = props.value.options.focusHandle
+        val rebind = when (handle) {
+            case Some(val value) -> value !== focus.handle
+            case None ->
+                when (focus.options.handle) {
+                    case Some(_) -> true;
+                    case None -> false
+                }
+        }
+        if (rebind) focus.options = FocusOptions(handle = handle)
         if (appearance.foreground !=
             themeAppearance.foreground ||
             appearance.background !=
@@ -578,9 +589,19 @@ private class TerminalViewElement(
         }
     }
 
+    private var cancelledPasteKey = false
     private fun keyboard(event: KeyEvent): Boolean {
-        if (event.state != ElementState.Pressed) return false
         val modifiers = event.modifiers
+        if (event.logicalKey == LogicalKey.Named(NamedKey.Escape)) {
+            if (event.state == ElementState.Released && cancelledPasteKey) {
+                cancelledPasteKey = false;
+                return true
+            }
+            if (event.state == ElementState.Pressed && !event.isRepeat) {
+                cancelledPasteKey = session.cancelPastes()
+                if (cancelledPasteKey) return true
+            } else if (cancelledPasteKey) return true
+        }
         val shortcut = if (operatingSystem == OperatingSystem.Darwin)
             modifiers.superKey
         else
@@ -588,15 +609,24 @@ private class TerminalViewElement(
         if (shortcut) {
             when (event.logicalKey) {
                 case Character(val value) -> {
-                    if (value == "c" || value == "C") return clipboardCommand(TextEditCommand.Copy)
-                    if (value == "v" || value == "V") return clipboardCommand(TextEditCommand.Paste)
+                    if (value == "c" || value == "C")
+                        return event.state ==
+                            ElementState.Released ||
+                            clipboardCommand(TextEditCommand.Copy)
+                    if (value == "v" || value == "V")
+                        return event.state ==
+                            ElementState.Released ||
+                            clipboardCommand(TextEditCommand.Paste)
                 }
 
                 case _ -> {}
             }
         }
-        val key = terminalKey(event) ?: return false
-        session.send(TerminalInput.Key(key, modifiers.terminalModifiers()))
+        val key = terminalKey(event, session.keyboardFlags) ?: return false
+        val action = if (event.state == ElementState.Released)
+            TerminalKeyAction.Release
+        else if (event.isRepeat) TerminalKeyAction.Repeat else TerminalKeyAction.Press
+        session.send(TerminalInput.KeyEvent(key, modifiers.terminalModifiers(), action))
         return true
     }
 
@@ -609,7 +639,7 @@ private class TerminalViewElement(
 
         case Paste -> {
             val text = scope.nativeWindow.clipboard.readText()
-            if (text != None) session.send(TerminalInput.Paste(text!!))
+            if (text != None) session.pasteFromView(text!!)
             true
         }
 
@@ -832,6 +862,11 @@ private class TerminalViewElement(
                     pixels,
                     modifiers
                 )
+            return true
+        }
+        if (!modifiers.shift && session.alternateScroll && frame.atBottom && steps != 0L) {
+            for (index in 0L..<(if (steps > 0L) steps else -steps))
+                session.send(TerminalInput.AlternateScroll(steps > 0L))
             return true
         }
         if (controller.scroll(-steps)) {

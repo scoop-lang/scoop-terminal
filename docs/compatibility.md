@@ -18,7 +18,9 @@ macOS 27.2.1 / Apple Silicon，Scoop `0.0.0-dev.20261126`，编译器 `bb295704d
 | libsixel 1.10.5 `img2sixel` | 实际编码器生成 Sixel、图片与 placement 数量和像素；颜色允许该编码器的调色板量化 |
 | Bash 进度脚本 | CR／EL 刷新、OSC 9;4 事件顺序、100% 最终文字与 inactive 结束状态 |
 
-上述八项均使用 `TERM=scoop-terminal`。另以 `TERM=xterm-256color` 通过 Bash 和 Neovim 两项回退检查。tmux 记录只覆盖显式 direct-graphics passthrough，不包括 Unicode placeholders。Vim／less 的搜索属于测试中的子进程行为，组件仍只提供搜索 API、定位和高亮。
+新增的 macOS tmux 3.8 回归在独立 server 中先通过 DCS 传入虚拟放置，再让 tmux 解析并重绘带色的 U+10EEEE 文本。生产会话从重绘得到连续两个单元格的可见图像。对应的光栅测试另逐像素验证重绘后的源列和清除位置。[应用回归](../terminal-ui/tests/applications.scoop)
+
+上述八项均使用 `TERM=scoop-terminal`。另以 `TERM=xterm-256color` 通过 Bash 和 Neovim 两项回退检查。最初的 tmux JSON 记录覆盖显式 direct-graphics passthrough，新增用例的范围见上段。Vim／less 的搜索属于测试中的子进程行为，组件仍只提供搜索 API、定位和高亮。
 
 复现（从仓库根目录）：
 
@@ -64,7 +66,7 @@ macOS、Linux 和 Windows 已通过该项。`TerminalWorkerSessionTest` 用可�
 | 项目 | 实际差异与组件策略 |
 | --- | --- |
 | OSC 4 终止符 | 本次 BEL 结尾查询得到 Ghostty 的 BEL 回复；Kitty 和组件均用 ST。颜色值相同，两种终止符均合法 |
-| Kitty feature query | Kitty 回显 `U=1`，组件省略未支持的 Unicode placeholders；键的顺序按协议可不同。Ghostty 1.4.0 没有识别该新 feature query，将本应忽略的 payload 当作压缩图片并返回错误 |
+| Kitty feature query | 当时的录制中 Kitty 回显 `U=1`，当时版本的组件省略该键。当前实现已支持虚拟放置并回显 `U=1`。Ghostty 1.4.0 没有识别该新 feature query，将本应忽略的 payload 当作压缩图片并返回错误 |
 | Sixel | 这两个固定版本均查询返回不支持，且跳过图片；组件开启 Sixel 后有对应模式与光标行为。display mode 的 CPR 偶然相同不能视为参考终端支持 Sixel |
 
 这里不以参考终端的多数行为覆盖规范。图片光标采用实际 Kitty 行为的取舍已写入设计；未支持的 feature query 键继续省略，标准允许的 OSC 终止符继续使用 ST。

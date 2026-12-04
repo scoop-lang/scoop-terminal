@@ -68,7 +68,7 @@ private class TerminalKittyTransferTest {
                     ("\u001b[4;5H" + kittyCommand("a=q,i=55,e=T,U=1,C=1,f=32,t=d", ignored))
                         .toByteArray()
                 )
-            assertEquals("\u001b_Gi=55,e=T,C=1;OK\u001b\\", kittyTestReplies(query)[0L])
+            assertEquals("\u001b_Gi=55,e=T,U=1,C=1;OK\u001b\\", kittyTestReplies(query)[0L])
             assertEquals(before, state.images.memory.bytes)
             val final = state.feed((kittyCommand("m=0", "AP8A") + "\u001b[6n").toByteArray())
             val replies = kittyTestReplies(final)
@@ -133,7 +133,7 @@ private class TerminalKittyTransferTest {
                     "i=1,z=2147483648",
                     "i=1,s=0,v=1",
                     "i=1,m=2",
-                    "a=T,i=1,U=1,s=1,v=1"
+                    "a=T,i=1,U=2,s=1,v=1"
                 ]
             ) {
                 val result = normal.feed((kittyCommand(header, "AAAA") + "\u001b[c").toByteArray())

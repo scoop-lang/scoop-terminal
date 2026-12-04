@@ -7,6 +7,9 @@ internal fun kittyPlacement(
 ): TerminalImagePlacement {
     val screen = terminal.screen
     val store = terminal.images
+    val virtual = control.value('U') == 1L
+    if (virtual && image.imageId == 0L)
+        kittyFailure("EINVAL", "a virtual placement requires an image id")
     val x = control.value('x')
     val y = control.value('y')
     val width = image.size.width.toLong() - x
@@ -29,7 +32,7 @@ internal fun kittyPlacement(
         ),
         offsetX = control.value('X'), offsetY = control.value('Y'),
         columns = control.value('c'), rows = control.value('r'), z = control.value('z'),
-        columnOffset = screen.column - point.column
+        columnOffset = if (virtual) 0L else screen.column - point.column, virtualPlacement = virtual
     )
 }
 
@@ -42,7 +45,7 @@ internal fun kittyDisplay(
     val store = terminal.images
     store.makeRoom(4096L, screen, placement.imageKey)
     val entry = store.place(screen, placement)
-    if (control.value('C') == 1L) return
+    if (placement.virtualPlacement || control.value('C') == 1L) return
     val area = store.geometry(entry)!!
     val lastColumn = if (screen.column >= screen.left && screen.column <= screen.right)
         screen.right
@@ -107,6 +110,15 @@ internal fun kittyDelete(terminal: TerminalState, control: KittyControl) {
     for (entry in store.entries(screen)) {
         val image = store.get(entry.record.imageKey) ?: continue
         if (image.protocol != TerminalImageProtocol.Kitty) continue
+        if (entry.record.virtualPlacement) {
+            val identity = (kind == 'i' || kind == 'n') &&
+                image.key ==
+                target &&
+                (p == 0L || entry.record.placementId == p)
+            if (identity || (kind == 'r' && image.imageId >= x && image.imageId <= y))
+                store.removePlacement(entry.record.key, freeData)
+            continue
+        }
         val cells = kittyPlacementCells(store, entry) ?: continue
         val column = if (kind == 'c') screen.column else x - 1L
         val row = screen.historySize + if (kind == 'c') screen.row else y - 1L

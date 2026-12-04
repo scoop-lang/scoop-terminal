@@ -25,7 +25,7 @@ internal struct TerminalModelBinding(
 internal enum TerminalModelCommand {
     Feed(Array<Byte>), Input(TerminalInput), Resize(TerminalModelSize, Boolean),
     Colors(TerminalColors), Width(TerminalAmbiguousWidth), ReleaseSynchronization(Long), Finish,
-    Track(TerminalModelTrackRequest), Untrack(Array<Long>), Barrier
+    Track(TerminalModelTrackRequest), Untrack(Array<Long>), PasteMarker(Long), Barrier
 }
 
 /** Only immutable core values and lease identities cross back to the window owner. */
@@ -37,19 +37,24 @@ internal struct TerminalModelPublication(
     val resizePty: Boolean,
     val completedResize: TerminalModelSize?,
     val mouseReporting: Boolean,
+    val keyboardFlags: Int,
+    val alternateScroll: Boolean,
+    val bracketedPaste: Boolean,
     val metadata: TerminalMetadata,
     val ambiguousWidth: TerminalAmbiguousWidth,
     val synchronizationGeneration: Long,
     val synchronizedSince: MonotonicInstant?,
     val binding: TerminalModelBinding?,
-    val imageLease: TerminalImageLease
+    val imageLease: TerminalImageLease,
+    val pasteMarker: Long? = None
 ) {
     fun withoutImages(): TerminalModelPublication {
         val text = reading.withoutImages()
         return TerminalModelPublication(
-            text, update, input, size, resizePty, completedResize, mouseReporting, metadata,
+            text, update, input, size, resizePty, completedResize, mouseReporting, keyboardFlags,
+            alternateScroll, bracketedPaste, metadata,
             ambiguousWidth, synchronizationGeneration, synchronizedSince, binding,
-            text.images.retain()
+            text.images.retain(), pasteMarker
         )
     }
 }
@@ -132,13 +137,24 @@ internal class TerminalModelState(private val terminal: Terminal) {
                 terminal.feed([])
             }
 
+            case PasteMarker(_) -> TerminalUpdate(false, [])
             case Barrier -> TerminalUpdate(false, [])
         }
         if (!terminal.synchronizedOutput)
             synchronizedSince = None
         else if (generation != terminal.synchronizationGeneration || synchronizedSince == None)
             synchronizedSince = Some(started)
-        return publication(update, input, resized, binding, completedResize)
+        return publication(
+            update,
+            input,
+            resized,
+            binding,
+            completedResize,
+            when (command) {
+                case PasteMarker(val id) -> Some(id)
+                case _ -> None
+            }
+        )
     }
 
     fun close() {
@@ -159,16 +175,18 @@ internal class TerminalModelState(private val terminal: Terminal) {
         input: Array<Byte> = [],
         resizePty: Boolean = false,
         binding: TerminalModelBinding? = None,
-        completedResize: TerminalModelSize? = None
+        completedResize: TerminalModelSize? = None,
+        pasteMarker: Long? = None
     ): TerminalModelPublication = TerminalModelPublication(
         terminal.reading, update, input,
         TerminalModelSize(terminal.columns, terminal.rows, terminal.pixelSize), resizePty,
         completedResize,
-        terminal.mouseReporting, terminal.metadata, terminal.ambiguousWidth,
+        terminal.mouseReporting, terminal.keyboardFlags, terminal.alternateScroll, terminal
+            .bracketedPaste, terminal.metadata, terminal.ambiguousWidth,
         terminal.synchronizationGeneration, synchronizedSince, binding, terminal
             .reading
             .images
-            .retain()
+            .retain(), pasteMarker
     )
 }
 

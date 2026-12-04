@@ -41,7 +41,7 @@ private class TerminalKittyLayoutTest {
             assertFalse(state.screen.pendingWrap)
             assertEquals("\u001b[2;12R", kittyTestReplies(moved)[1L])
             assertEquals(2L, state.reading.images.placementCount)
-            for (suffix in ["X=10", "Y=10", "x=10", "y=5", "C=2", "P=1", "U=1"]) {
+            for (suffix in ["X=10", "Y=10", "x=10", "y=5", "C=2", "P=1", "U=2"]) {
                 val failed = state.feed(kittyCommand("a=p,i=7,p=3," + suffix).toByteArray())
                 assertTrue(kittyTestReplies(failed)[0L].startsWith("\u001b_Gi=7,p=3;E"))
                 assertEquals(2L, state.reading.images.placementCount)

@@ -42,6 +42,8 @@ internal class TerminalState(
         screenChanges.images = Some(images)
         images.attach([main, alternate])
     }
+    val keyboard: TerminalKeyboardModes
+        get() = if (alternateScreen) modes.alternateKeyboard else modes.mainKeyboard
     var alternateScreen = false
     val screen: Screen get() = if (alternateScreen) alternate else main
     var style = TerminalStyle()
@@ -587,8 +589,12 @@ private fun defaultTabs(columns: Long): MutableArray<Boolean> = MutableArray<Boo
     defaultTab(column)
 }
 
-internal fun clusterWidth(text: String, ambiguous: TerminalAmbiguousWidth): Long = clamp(
-    unicodeTextWidth(text, ambiguousAsWide = ambiguous == TerminalAmbiguousWidth.Wide),
-    -1L,
-    2L
-)
+internal fun clusterWidth(text: String, ambiguous: TerminalAmbiguousWidth): Long =
+    if (isKittyPlaceholder(text))
+        1L
+    else
+        clamp(
+            unicodeTextWidth(text, ambiguousAsWide = ambiguous == TerminalAmbiguousWidth.Wide),
+            -1L,
+            2L
+        )

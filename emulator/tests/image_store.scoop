@@ -110,7 +110,7 @@ private class TerminalImageStoreTest {
                 assertEquals(second, f.store.kitty(f.main.bufferEpoch, 0L, 70L)!!.key)
                 f.put(f.main, first, 1L, 2L, 9L)
                 assertEquals(2L, f.store.placementCount)
-                assertTrue(old.point.isClosed)
+                assertTrue(old.point!!.isClosed)
                 val alt = f.raster(f.alternate, 11L)
                 f.put(f.alternate, alt, 0L, 0L)
                 assertEquals(first, f.store.kitty(f.main.bufferEpoch, 11L)!!.key)
@@ -268,6 +268,38 @@ private class TerminalImageStoreTest {
                 old.release()
             }
         assertEquals(0L, fixture.memory.bytes)
+    }
+
+    @Test fun evictionKeepsImagesReferencedByVisiblePlaceholderText() {
+        StoreFixture(TerminalImageLimits(maxCpuBytes = 40000L))
+            .use { f ->
+                val visible = f.raster(f.main, 7L)
+                val hidden = f.raster(f.main, 8L)
+                for (key in [visible, hidden]) {
+                    val anchor = f.main.anchorAt(0L, 0L, TerminalAffinity.After)!!
+                    f
+                        .store
+                        .place(
+                            f.main,
+                            TerminalImagePlacement(
+                                f.store.key(), key, 0L, anchor,
+                                TerminalImageRect(0L, 0L, 2L, 2L), virtualPlacement = true
+                            )
+                        )
+                }
+                f
+                    .main
+                    .current
+                    .put(
+                        0L,
+                        0x10eeee.toChar().toString(),
+                        1L,
+                        TerminalStyle(foreground = TerminalColor.Indexed(7))
+                    )
+                f.store.makeRoom(f.memory.limits.maxCpuBytes - f.memory.bytes + 1L, f.main)
+                assertEquals(visible, f.store.kitty(f.main.bufferEpoch, 7L)!!.key)
+                assertEquals(None, f.store.kitty(f.main.bufferEpoch, 8L)?.key)
+            }
     }
 
     @Test fun evictionPrefersUnplacedDataAndEraseFailureDoesNotStopText() {

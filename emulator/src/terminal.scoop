@@ -70,6 +70,9 @@ public class Terminal public constructor(
     public val screenRevision: Long get() = state.screenRevision
     public val alternateScreen: Boolean get() = state.alternateScreen
     public val bufferEpoch: Long get() = state.screen.bufferEpoch
+    public val keyboardFlags: Int get() = state.keyboard.flags
+    public val alternateScroll: Boolean get() = state.alternateScreen && state.modes.alternateScroll
+    public val bracketedPaste: Boolean get() = state.modes.bracketedPaste
     public val mouseReporting: Boolean
         get() = state.modes.mouseTracking != 0
     public val cursor: TerminalCursor

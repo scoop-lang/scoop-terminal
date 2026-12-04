@@ -6,12 +6,13 @@ import scoop.window.*
 internal fun Modifiers.terminalModifiers(): TerminalModifiers = TerminalModifiers(
     shift,
     alt,
-    control
+    control, superKey, capsLock, numLock == Some(true)
 )
 
-internal fun terminalKey(event: KeyEvent): TerminalKey? {
+internal fun terminalKey(event: KeyEvent, flags: Int = 0): TerminalKey? {
     val modifiers = event.modifiers
-    if (event.state != ElementState.Pressed || modifiers.superKey) return None
+    if (event.state == ElementState.Released && (flags and 2) == 0) return None
+    if (modifiers.superKey && (flags and 1) == 0) return None
     if (event.location == KeyLocation.Numpad) {
         if (event.physicalKey == PhysicalKey.Code(KeyCode.NumpadEnter))
             return Some(TerminalKey.Keypad('\r'))
@@ -22,12 +23,16 @@ internal fun terminalKey(event: KeyEvent): TerminalKey? {
         }
     }
     return when (event.logicalKey) {
-        case Named(val named) -> namedKey(named, modifiers.control)
+        case Named(val named) ->
+            namedKey(
+                named,
+                modifiers.control || (flags != 0 && (modifiers.alt || modifiers.superKey))
+            )
 
         case Character(val value) -> {
             if (value.charLength !=
                 1L ||
-                (!modifiers.control && !modifiers.alt) ||
+                (!modifiers.control && !modifiers.alt && !modifiers.superKey) ||
                 modifiers.altGraph ==
                 Some(true)
             )
@@ -71,5 +76,13 @@ private fun namedKey(key: NamedKey, control: Boolean): TerminalKey? = when (key)
     case F10 -> Some(TerminalKey.Function(10))
     case F11 -> Some(TerminalKey.Function(11))
     case F12 -> Some(TerminalKey.Function(12))
+    case F13 -> Some(TerminalKey.Function(13))
+    case F14 -> Some(TerminalKey.Function(14))
+    case F15 -> Some(TerminalKey.Function(15))
+    case F16 -> Some(TerminalKey.Function(16))
+    case F17 -> Some(TerminalKey.Function(17))
+    case F18 -> Some(TerminalKey.Function(18))
+    case F19 -> Some(TerminalKey.Function(19))
+    case F20 -> Some(TerminalKey.Function(20))
     case _ -> None
 }

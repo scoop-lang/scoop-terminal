@@ -170,7 +170,7 @@ private fun kittySupports(
     }
     if (action == 'T' || action == 'p') {
         if (kittyContains("pxywhXYcrz", key)) return true
-        if (key == 'C') return value == 1L
+        if (key == 'C' || key == 'U') return value == 1L
     }
     if (action == 'd') {
         if (key == 'd') return kittyContains("aAiInNcCpPqQrRxXyYzZ", value.toInt().toChar())

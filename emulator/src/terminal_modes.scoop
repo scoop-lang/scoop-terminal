@@ -11,6 +11,9 @@ internal class TerminalModes {
     var cursorShape = TerminalCursorShape.Block
     var cursorBlink = true
     var mouseTracking = 0
+    var alternateScroll = false
+    val mainKeyboard = TerminalKeyboardModes()
+    val alternateKeyboard = TerminalKeyboardModes()
     var sgrMouse = false
     var pixelMouse = false
     var focusEvents = false
