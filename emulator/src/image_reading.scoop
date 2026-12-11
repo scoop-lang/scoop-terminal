@@ -77,7 +77,7 @@ public class TerminalImage private constructor(
 
     /** Returns straight-alpha RGBA8. Indexed conversion is charged to the session CPU budget. */
     public fun pixels(): TerminalImagePixels = TerminalImagePixels(
-        when (val content = available()) {
+        when (available()) {
             case Raster(val raster) -> raster.retain()
             case Indexed(val plane, val palette) -> plane.rgba(palette)
         }
@@ -87,7 +87,7 @@ public class TerminalImage private constructor(
     public fun pixels(region: TerminalImageRect): TerminalImagePixels {
         checkImageRegion(size, region)
         return TerminalImagePixels(
-            when (val content = available()) {
+            when (available()) {
                 case Raster(val raster) -> raster.region(region)
                 case Indexed(val plane, val palette) -> plane.rgba(palette, region)
             }
@@ -103,7 +103,7 @@ public class TerminalImage private constructor(
         val x = column * 64L
         val y = row * 64L
         val region = TerminalImageRect(x, y, clamp(width - x, 1L, 64L), clamp(height - y, 1L, 64L))
-        return when (val content = available()) {
+        return when (available()) {
             case Raster(val raster) ->
                 TerminalImageTile(region, raster.pixels.version, 0L, -1, false)
 
@@ -117,7 +117,7 @@ public class TerminalImage private constructor(
         }
     }
 
-    internal fun retain(): TerminalImage = when (val content = available()) {
+    internal fun retain(): TerminalImage = when (available()) {
         case Raster(val raster) -> TerminalImage.raster(key, imageId, imageNumber, raster.retain())
 
         case Indexed(val plane, val palette) -> {
@@ -132,7 +132,7 @@ public class TerminalImage private constructor(
         }
     }
 
-    internal fun recolored(palette: ImageBytes): TerminalImage = when (val content = available()) {
+    internal fun recolored(palette: ImageBytes): TerminalImage = when (available()) {
         case Indexed(val plane, _) -> {
             val held = plane.retain()
             val colors = try {
@@ -148,7 +148,7 @@ public class TerminalImage private constructor(
     }
 
     internal fun erased(left: Long, top: Long, right: Long, bottom: Long): TerminalImage =
-        when (val content = available()) {
+        when (available()) {
             case Indexed(val plane, val palette) -> {
                 val changed = plane.erased(left, top, right, bottom)
                 val colors = try {

@@ -97,7 +97,7 @@ private class CapabilityQueryTest {
     fun boundedOrCancelledQueriesNeverLeakIntoScreenOrReplyOutOfOrder() {
         val terminal = Terminal(10L, 4L)
         terminal.feed("\u001bP$q".toByteArray())
-        for (index in 0L..<4100L)
+        for (_ in 0L..<4100L)
             terminal.feed(['m'.code.toByte()])
         val result = terminal.feed("\u001b\\\u001b[6n".toByteArray())
         assertEquals("\u001bP0$r\u001b\\", queryReply(result, 0L))

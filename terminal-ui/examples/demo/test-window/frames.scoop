@@ -1,4 +1,4 @@
-package scoop.terminal.demo
+package scoop.examples.terminal
 
 import scoop.asyncio.*
 import scoop.collections.sorted

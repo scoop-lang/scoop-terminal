@@ -51,10 +51,10 @@ internal class TerminalComposition(
         }
         val applied = try {
             applyComposition(current, batch)
-        } catch (error: IllegalArgumentException) {
+        } catch (_: IllegalArgumentException) {
             restart()
             return
-        } catch (error: IllegalStateException) {
+        } catch (_: IllegalStateException) {
             restart()
             return
         }

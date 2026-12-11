@@ -109,7 +109,7 @@ internal class TerminalImageStore(
         return clock
     }
 
-    fun palette(beforeAllocate: (Long) -> Unit = {}): SixelRegisters = when (val palette = shared) {
+    fun palette(beforeAllocate: (Long) -> Unit = {}): SixelRegisters = when (shared) {
         case Some(val palette) -> palette
 
         case None -> {
@@ -151,7 +151,7 @@ internal class TerminalImageStore(
 
     fun allocateKittyId(epoch: Long): Long {
         // Each candidate either succeeds or skips a currently stored identity.
-        for (attempt in 0L..resources.size) {
+        for (_ in 0L..resources.size) {
             val id = nextKitty
             nextKitty = if (id == 4294967295L) 1L else id + 1L
             when (kitty(epoch, id)) {
@@ -169,7 +169,7 @@ internal class TerminalImageStore(
             case None -> {}
         }
         if (image.protocol == TerminalImageProtocol.Kitty && image.imageId != 0L) {
-            when (val previous = kitty(screen.bufferEpoch, image.imageId)) {
+            when (kitty(screen.bufferEpoch, image.imageId)) {
                 case Some(val previous) -> removeResource(previous.key)
                 case None -> {}
             }
@@ -193,7 +193,7 @@ internal class TerminalImageStore(
         return values.toArray()
     }
 
-    private fun anchor(point: TerminalTrackedRange): TerminalAnchor? = when (val state = tracking
+    private fun anchor(point: TerminalTrackedRange): TerminalAnchor? = when (tracking
         .current(point.id)
     ) {
         case Some(Available(val range)) -> Some(range.start)
@@ -482,7 +482,7 @@ internal class TerminalImageStore(
                     resource.image = next
                     old.close()
                     changed()
-                } catch (error: TerminalImageException) {
+                } catch (_: TerminalImageException) {
                     removePlacement(entry.record.key)
                     diagnostic("Sixel image retired after text erasure exceeded the image budget")
                 }
@@ -689,7 +689,7 @@ internal class TerminalImageStore(
             cachedVersion = version
             cachedEpoch = screen.bufferEpoch
             return value.retainOwner()
-        } catch (error: TerminalImageException) {
+        } catch (_: TerminalImageException) {
             if (!adopted)
                 for (image in images)
                     image.close()

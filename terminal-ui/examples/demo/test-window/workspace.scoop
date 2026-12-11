@@ -1,4 +1,4 @@
-package scoop.terminal.demo
+package scoop.examples.terminal
 
 import scoop.asyncio.*
 import scoop.json.Json
@@ -18,7 +18,8 @@ import scoop.window.asyncio.*
 @Test
 private class TerminalWorkspaceTest {
     @Test fun profilesPreserveArgumentsAndResolveDirectoriesFromTheSettingsFile() {
-        val file = currentDirectory().resolve(Path.fromString("demo/settings.json"))
+        val file = currentDirectory()
+            .resolve(Path.fromString("terminal-ui/examples/demo/settings.json"))
         val config = parseSettings(
             Json
                 .parse(
@@ -123,7 +124,7 @@ private class WorkspaceProbe {
             }
             find.close()
             first.terminal.value!!.send(TerminalInput.Text("stop\r"))
-            when (val state = first.terminal.value!!.awaitExit()) {
+            when (first.terminal.value!!.awaitExit()) {
                 case Exited(val status) -> assertEquals(ExitStatus.Exited(7), status)
                 case _ -> fail(Some("wrong child exit"))
             }
@@ -197,7 +198,7 @@ internal fun workspaceProgram(): ShellProfile {
 }
 
 private suspend fun awaitWorkspace(stage: String, ready: () -> Boolean) {
-    for (attempt in 0L..<400L) {
+    for (_ in 0L..<400L) {
         if (ready()) return
         currentEventLoop().sleep(Duration.milliseconds(20L))
     }

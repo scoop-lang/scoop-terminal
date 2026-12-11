@@ -14,7 +14,7 @@ private class UnicodeWidthTest {
         wide.feed("Ω".toByteArray())
         assertEquals(5L, wide.cursor.column)
         wide.feed("e\u0301".toByteArray())
-        assertEquals("17.0.0", narrow.unicodeVersion)
+        assertEquals("18.0.0", narrow.unicodeVersion)
         assertEquals(4L, narrow.cursor.column)
         assertEquals(6L, wide.cursor.column)
         assertEquals(2L, wide.lines(0L, 1L)[0L].cells[1L].width)

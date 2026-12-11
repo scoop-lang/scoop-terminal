@@ -1,7 +1,7 @@
 schema = 1
 
 [cone]
-group = { workspace = true }
+group = "scoop.examples"
 name = "terminal-demo"
 version = { workspace = true }
 kind = "executable"
@@ -25,7 +25,7 @@ when = { os = ["linux", "windows"] }
 "scoop:scoop.ui" = "0.1.0"
 "scoop:scoop.window" = "0.1.0"
 "scoop:scoop.window.asyncio" = "0.1.0"
-"scoop:scoop.ui.terminal" = { version = "0.1.0", path = "../terminal-ui" }
+"scoop:scoop.ui.terminal" = { version = "0.1.0", path = "../.." }
 "scoop:scoop.json" = "0.1.0"
 "scoop:scoop.graphics.svg" = "0.1.0"
 "scoop:scoop.icons.lucide" = "0.1.0"
@@ -35,7 +35,7 @@ when = { os = ["linux", "windows"] }
 "scoop:scoop.graphics" = "0.1.0"
 "scoop:scoop.graphics.text" = "0.1.0"
 "scoop:scoop.surface" = "0.1.0"
-"scoop:scoop.terminal.emulator" = { version = "0.1.0", path = "../emulator" }
+"scoop:scoop.terminal.emulator" = { version = "0.1.0", path = "../../../emulator" }
 
 [test-dependencies]
 "scoop:scoop.test" = "0.1.0"

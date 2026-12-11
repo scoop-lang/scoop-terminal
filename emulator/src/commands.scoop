@@ -45,8 +45,10 @@ internal class CommandReading(
     val bytes: Long
 ) {
     val count: Long get() = root?.size ?: 0L
-    fun command(id: Long, reading: TerminalReading): TerminalCommandBlock? = when (val value =
-        indexValue(root, id)
+    fun command(id: Long, reading: TerminalReading): TerminalCommandBlock? = when (indexValue(
+        root,
+        id
+    )
     ) {
         case Some(val record) -> Some(resolve(record, reading))
         case None -> None
@@ -84,7 +86,7 @@ internal class CommandReading(
     }
     private fun point(id: Long?, reading: TerminalReading): TerminalAnchor? {
         val key = id ?: return None
-        return when (val state = reading.trackedRange(key)) {
+        return when (reading.trackedRange(key)) {
             case Some(Available(val range)) -> Some(range.start)
             case _ -> None
         }
@@ -154,7 +156,7 @@ internal class TerminalCommands(
         try {
             consume(terminal, buffer, action, anchor, status)
         } catch (_: IllegalStateException) {
-            when (val active = buffer.active) {
+            when (buffer.active) {
                 case Some(val entry) ->
                     if (entry.record.prompt ==
                         None &&
@@ -386,7 +388,7 @@ internal class TerminalCommands(
 
     private fun current(handle: TerminalTrackedRange?): TerminalAnchor? {
         val point = handle ?: return None
-        return when (val state = tracking.current(point.id)) {
+        return when (tracking.current(point.id)) {
             case Some(Available(val range)) -> Some(range.start)
             case _ -> None
         }

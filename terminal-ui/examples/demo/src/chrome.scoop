@@ -1,4 +1,4 @@
-package scoop.terminal.demo
+package scoop.examples.terminal
 
 import scoop.graphics.*
 import scoop.graphics.svg.SvgAsset
@@ -185,7 +185,7 @@ private fun profileMenu(owner: TerminalWorkspace): View {
             ViewKey.Text("find"),
             "查找历史记录",
             {
-                when (val tab = owner.selected) {
+                when (owner.selected) {
                     case Some(val active) -> active.find?.show()
                     case None -> {}
                 }

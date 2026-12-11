@@ -427,7 +427,7 @@ public class TerminalEmulatorSession internal constructor(
                 }
                 ended
             }
-        } catch (error: CancellationException) {
+        } catch (_: CancellationException) {
             TerminalSessionState.Closed
         } catch (error: Throwable) {
             TerminalSessionState.Failed(error)
@@ -500,7 +500,7 @@ public class TerminalEmulatorSession internal constructor(
                 case Diagnostic(val message) -> onDiagnostic(message)
             }
         }
-        when (val marker = publication.pasteMarker) {
+        when (publication.pasteMarker) {
             case Some(val id) -> {
                 val source = pastes[id]
                 when (source) {

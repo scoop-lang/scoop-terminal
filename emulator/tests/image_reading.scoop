@@ -79,7 +79,7 @@ private class TerminalImageReadingTest {
         val closeTwice = source.images.retain()
         source.images.release()
         val work: () -> Unit = {
-            for (iteration in 0L..<100L)
+            for (_ in 0L..<100L)
                 pool
                     .acquire(retained)
                     .use { snapshot ->

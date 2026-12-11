@@ -1,4 +1,4 @@
-package scoop.terminal.demo
+package scoop.examples.terminal
 
 import scoop.collections.HashMap
 import scoop.graphics.Color
@@ -49,7 +49,7 @@ else
     environmentVariable("SHELL") ?: OsString.fromString("/bin/sh")
 
 internal fun settingsPath(): Path {
-    when (val override = environmentVariable("SCOOP_TERMINAL_CONFIG")) {
+    when (environmentVariable("SCOOP_TERMINAL_CONFIG")) {
         case Some(val path) -> return Path.fromOsString(path)
         case None -> {}
     }
@@ -169,7 +169,7 @@ internal fun parseSettings(
     if (fontSize < 5.0 || fontSize > 96.0 || history < 0L || history > 1000000L)
         throw IllegalArgumentException(Some("fontSize or historySize outside supported range"))
     val defaults = TerminalAppearance()
-    val families = when (val name = root["fontFace"]) {
+    val families = when (root["fontFace"]) {
         case Some(val value) -> {
             val family = value.asString()
             if (family == "") throw IllegalArgumentException(Some("fontFace must be nonempty"))
@@ -285,7 +285,7 @@ private fun configuredFontFeatures(configured: JsonValue?): Array<FontFeature> {
                 throw IllegalArgumentException(Some("invalid fontFeatures tag: " + tag))
         val number = try {
             setting.asLong()
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             throw IllegalArgumentException(
                 Some("fontFeatures." + tag + " requires a nonnegative integer")
             )

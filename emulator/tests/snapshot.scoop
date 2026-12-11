@@ -54,7 +54,7 @@ private class SnapshotTest {
             .snapshot()
             .use { latest -> assertEquals("a", latest.lines(0L, 1L)[0L].cells[0L].text) }
         assertFailsWith<IllegalArgumentException> {
-            val invalid = Terminal(1L, 1L, snapshotLimits = TerminalSnapshotLimits(-1L));
+            val _ = Terminal(1L, 1L, snapshotLimits = TerminalSnapshotLimits(-1L));
             Unit
         }
     }
@@ -84,14 +84,14 @@ private class SnapshotTest {
     @Test
     fun historyPagesAndLogicalVersionsStayFrozenAcrossFurtherWrapping() {
         val terminal = Terminal(2L, 2L, 200L)
-        for (index in 0L..<140L)
+        for (_ in 0L..<140L)
             terminal.feed("ab".toByteArray())
         val old = terminal.snapshot()
         try {
             val first = old.lines(0L, 1L)[0L]
             val last = old.lines(old.historySize + 1L, 1L)[0L]
             assertEquals(first.textVersion, last.textVersion)
-            for (index in 0L..<100L)
+            for (_ in 0L..<100L)
                 terminal.feed("cd".toByteArray())
             assertEquals(first.textVersion, old.lines(0L, 1L)[0L].textVersion)
             assertEquals(Some(0L), old.findLine(first.id))

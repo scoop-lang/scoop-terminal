@@ -38,7 +38,7 @@ internal class TerminalWriteQueue {
     }
     fun take(): Array<Byte>? {
         val entry = entries.firstOrNone() ?: return None
-        when (val paste = entry.paste) {
+        when (entry.paste) {
             case Some(val source) -> {
                 val block = source.nextChunk()
                 if (!source.finished) return Some(block)

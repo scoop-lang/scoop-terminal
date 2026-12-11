@@ -81,7 +81,7 @@ private class LiteralSearchTest {
     fun scanBudgetsYieldInsideLongGraphemesAndCancellationReleasesTheLease() {
         val terminal = Terminal(8L, 2L, snapshotLimits = TerminalSnapshotLimits(maxHandles = 2L))
         val text = StringBuilder().append('e')
-        for (index in 0L..<200L)
+        for (_ in 0L..<200L)
             text.append('́')
         terminal.feed(text.toString().toByteArray())
         val snapshot = terminal.snapshot()
@@ -170,7 +170,7 @@ private class LiteralSearchTest {
         small
             .snapshot()
             .use { snapshot ->
-                for (index in 0L..<3L)
+                for (_ in 0L..<3L)
                     assertFailsWith<IllegalStateException> {
                         snapshot.search("a");
                         Unit

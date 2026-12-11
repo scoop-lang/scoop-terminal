@@ -53,7 +53,7 @@ internal class Screen(
     private var saved = SavedPosition(0L, 0L, false, false, TerminalStyle())
 
     init {
-        for (index in 0L..<rows)
+        for (_ in 0L..<rows)
             cells.add(blank(TerminalStyle()))
     }
 
@@ -350,7 +350,7 @@ internal class Screen(
             return
         }
         val toHistory = record && first == 0L && last == rows - 1L
-        for (index in 0L..<clamp(count, 0L, last - first + 1L)) {
+        for (_ in 0L..<clamp(count, 0L, last - first + 1L)) {
             val removed = cells.removeAt(first)
             if (toHistory) remember(removed) else removed.release()
             cells.add(last, blank(style))
@@ -380,7 +380,7 @@ internal class Screen(
             scrollRectangle(first, last, count, false, style)
             return
         }
-        for (index in 0L..<clamp(count, 0L, last - first + 1L)) {
+        for (_ in 0L..<clamp(count, 0L, last - first + 1L)) {
             cells.removeAt(last).release()
             cells.add(first, blank(style))
             changes.pending = true

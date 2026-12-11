@@ -1,7 +1,7 @@
 schema = 1
 
 [workspace]
-members = ["emulator", "terminal-ui", "demo"]
+members = ["emulator", "terminal-ui"]
 
 [workspace.cone]
 group = "scoop"

@@ -103,7 +103,7 @@ private class TerminalBackgroundModelTest {
                         completed.store(true)
                         result
                     }
-                    for (turn in 0L..<5L)
+                    for (_ in 0L..<5L)
                         yieldCoroutine()
                     assertFalse(completed.load())
                     gate.open()

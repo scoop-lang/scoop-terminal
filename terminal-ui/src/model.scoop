@@ -104,7 +104,7 @@ internal class TerminalModel private constructor(
             space.receive()
         val completed = Channel<TerminalModelOutcome>(1L)
         enqueue(command, Some(completed))
-        return when (val outcome = completed.receive()) {
+        return when (completed.receive()) {
             case Published(val publication) -> publication
             case Failed(val error) -> throw error
         }

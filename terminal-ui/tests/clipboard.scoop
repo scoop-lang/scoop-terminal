@@ -80,7 +80,7 @@ private class ClipboardBridgeTest {
         assertEquals(32L, host.callbacks.size)
         for (index in 0L..<32L)
             clock.fire(index)
-        for (index in 0L..<33L)
+        for (_ in 0L..<33L)
             assertEquals("\u001b]52;c;\u001b\\", nextWrite(queue))
         bridge.close()
         val unavailable = TerminalClipboardBridge(queue, { None }, { _ -> None }, {})

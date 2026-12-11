@@ -52,7 +52,7 @@ public class TerminalPaste internal constructor(text: String, private val releas
                     started = true
                     if (bracketed) block.append("\u001b[200~")
                 }
-                for (i in 0L..<2044L) {
+                for (_ in 0L..<2044L) {
                     val value = iterator.next()
                     if (value == None) {
                         characters = None;

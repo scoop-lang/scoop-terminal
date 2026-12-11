@@ -6,7 +6,7 @@ import scoop.test.*
 private class TerminalStreamingPasteTest {
     @Test fun cancellationEndsTheBracketBeforeQueuedKeysAndLeavesUnicodeIntact() {
         val text = StringBuilder()
-        for (i in 0L..<4090L)
+        for (_ in 0L..<4090L)
             text.append("中")
         val paste = TerminalPaste(text.toString(), {})
         paste.bracketed = true

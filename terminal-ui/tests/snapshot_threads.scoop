@@ -81,7 +81,7 @@ private class TerminalSnapshotThreadTest {
             .use { executor ->
                 eventLoop()
                     .run {
-                        for (iteration in 0L..<100L) {
+                        for (_ in 0L..<100L) {
                             val lease = pool.acquire(reading)
                             val first = async(executor) { lease.close() }
                             val second = async(executor) { lease.close() }
@@ -138,7 +138,7 @@ private fun repeatedSnapshotSearch(pool: TerminalSnapshotPool, reading: Terminal
     Long
 > {
     val generations = ArrayList<Long>()
-    for (iteration in 0L..<100L) {
+    for (_ in 0L..<100L) {
         val snapshot = pool.acquire(reading)
         val search = try {
             snapshot.search("STRASSE", TerminalSearchOptions(caseSensitive = false))
