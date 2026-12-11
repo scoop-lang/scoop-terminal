@@ -34,3 +34,6 @@ path = "tests"
 [[test.sources]]
 path = "test-macos"
 when = { os = "darwin" }
+
+[[examples]]
+path = "examples/demo"

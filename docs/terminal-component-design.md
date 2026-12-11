@@ -151,7 +151,7 @@ M6 测量后，行尾未使用的单元改为共享的隐式 blank，保留默�
 
 没有协商现代键盘协议时，不为 Shift+Enter 等组合擅自发明编码。IME 继续以原生 commit/preedit 为唯一文本来源，不能同时从字符键再发送一次。
 
-字素分段和宽度采用同一工具链 Unicode 数据版本，并把版本写入兼容说明。宽度不能用 `String.length` 或字体 glyph advance 代替；组合标记、VS15/VS16、ZWJ 序列及跨 feed 拼接都要更新完整字素。默认 ambiguous width 为 1，可在创建终端时配置为 2；运行中变更按显式全量重排处理，不让旧内容和新内容使用两种宽度规则。所有写入、擦除和插删操作共同维护“宽字符头格/尾格成对”的不变量。
+字素分段和宽度采用同一工具链 Unicode 数据版本，并把版本写入兼容说明；当前工具链基线为 Unicode 18.0.0。宽度不能用 `String.length` 或字体 glyph advance 代替；组合标记、VS15/VS16、ZWJ 序列及跨 feed 拼接都要更新完整字素。默认 ambiguous width 为 1，可在创建终端时配置为 2；运行中变更按显式全量重排处理，不让旧内容和新内容使用两种宽度规则。所有写入、擦除和插删操作共同维护“宽字符头格/尾格成对”的不变量。
 
 `setAmbiguousWidth` 的实际变更释放同步输出冻结，重新度量主屏历史和两个 buffer 的保留字素并重排；逻辑行身份、原文版本及固定逻辑跨度保留，现有锚点无需转换日志。宽度策略变更属于显式正文重新解释，备用屏也重排，并依其零历史预算淘汰溢出内容；普通 resize 仍使用备用屏的网格裁剪策略。当前及保存光标跟随原字素，宽尾中的光标保留可表示的尾格偏移，缩到单宽时落在字素头格。读取快照保留各自的宽度策略与布局。
 
@@ -566,7 +566,7 @@ demo 使用 controller 实现历史搜索、上一处、下一处和结果计数
 
 对选择、链接命中、连字、图片层次、IME caret 和 resize 使用固定字体/尺寸的像素或几何断言。测试真实 PTY 中子进程收到的输入、回包和窗口尺寸；macOS、Linux GNU、Windows 分别验证生命周期与布局。新功能不应只在一个离屏截图里“看上去正确”。
 
-`emulator` 和 `terminal-ui` 测试覆盖常规回归；有桌面环境时继续运行现有 `demo` 窗口测试。实际应用 smoke 至少包含 shell/readline、vim/neovim、less、tmux、进度输出，以及支持 Sixel/Kitty direct mode 的图片发送工具。tmux 的图片测试分别检查 direct graphics 分块透传和 Unicode 占位符重绘。
+`emulator` 和 `terminal-ui` 测试覆盖常规回归；有桌面环境时通过 `scoop test --example demo --release` 运行 `terminal-ui/examples/demo` 的窗口测试。实际应用 smoke 至少包含 shell/readline、vim/neovim、less、tmux、进度输出，以及支持 Sixel/Kitty direct mode 的图片发送工具。tmux 的图片测试分别检查 direct graphics 分块透传和 Unicode 占位符重绘。
 
 每个里程碑交付实现、必要测试、兼容范围和基准变化。实际完成状态和验证结果见 [实现进度](implementation-progress.md)、[兼容性报告](compatibility.md) 与 [性能测量](performance.md)，不能仅凭设计条目推断已经通过验收。
 

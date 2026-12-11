@@ -1,4 +1,4 @@
-package scoop.terminal.demo
+package scoop.examples.terminal
 
 import scoop.asyncio.*
 import scoop.json.Json
@@ -18,7 +18,8 @@ import scoop.window.asyncio.*
 @Test
 private class TerminalWorkspaceTest {
     @Test fun profilesPreserveArgumentsAndResolveDirectoriesFromTheSettingsFile() {
-        val file = currentDirectory().resolve(Path.fromString("demo/settings.json"))
+        val file = currentDirectory()
+            .resolve(Path.fromString("terminal-ui/examples/demo/settings.json"))
         val config = parseSettings(
             Json
                 .parse(

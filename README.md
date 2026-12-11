@@ -48,15 +48,18 @@ Sixel 支持私有／共享调色板、透明背景、像素比例、80／1070�
 
 ## 开发
 
-使用包含伪终端接口、Unicode 17 字素／宽度、纯文本 `scoop.charset.wordBoundaries`、`FontCollection.copy()`、严格 PNG 解码及 `Canvas.clipRect(..., antiAlias = false)` 的 Scoop 工具链。demo 另需系统窗后毛玻璃的 `Window.backdropCapabilities()`／`setBlur()` 及 UI `glassMaterial()` 接口。使用 Scoop 源码仓库的开发 sysroot 时显式传入其路径；本轮修复的上游 PR 和验证版本见兼容性及实现进度文档。
+使用包含伪终端接口、Unicode 18 字素／宽度、纯文本 `scoop.charset.wordBoundaries`、`FontCollection.copy()`、严格 PNG 解码及 `Canvas.clipRect(..., antiAlias = false)` 的 Scoop 工具链。demo 另需系统窗后毛玻璃的 `Window.backdropCapabilities()`／`setBlur()` 及 UI `glassMaterial()` 接口。使用 Scoop 源码仓库的开发 sysroot 时显式传入其路径；本轮修复的上游 PR 和验证版本见兼容性及实现进度文档。
 
 ```sh
-scoop --sysroot ../scoop/sysroot test --release emulator
-scoop --sysroot ../scoop/sysroot test --release terminal-ui
-scoop --sysroot ../scoop/sysroot run --release demo
+scoop test --release emulator
+scoop test --release terminal-ui
+scoop build --examples --release
+scoop run --release --example demo
 ```
 
-有匹配的已安装工具链时，可直接运行 `scoop run --release demo`。在 `--` 后传入可执行文件和参数，只覆盖第一个标签。桌面窗口测试使用 `scoop test --release demo`。
+生产库的 groupId 为 `scoop`，原生测试辅助 Cone 为 `scoop.tests`，demo 为 `scoop.examples`。demo 位于 `terminal-ui/examples/demo`，已登记在 `terminal-ui/Cone.toml`。在 `--` 后传入可执行文件和参数，只覆盖第一个标签。桌面窗口测试使用 `scoop test --release --example demo`。
+
+2026-12-12 使用 `~/.scoop` 的 Scoop `0.1.0-alpha.1`（`f8c910eb4a93`）在本机 macOS AArch64、release 模式验证：库及 demo 检查和 demo 原生构建通过；核心 190 项、UI 100 项、demo 8 项常规测试全部通过，另有 24 项手工集成或性能测试按原有声明忽略。Unicode 数据版本断言已同步为 18.0.0。
 
 ## 多标签 demo
 
@@ -78,7 +81,7 @@ scoop --sysroot ../scoop/sysroot run --release demo
 
 demo 首次启动时自动创建含字体、OpenType feature、外观和历史参数的 JSON，并保留平台默认的 shell 列表。下拉菜单中的「打开配置文件」可直接编辑它。Unix 默认路径为 `${XDG_CONFIG_HOME:-$HOME/.config}/scoop-terminal/settings.json`，Windows 为 `%LOCALAPPDATA%\scoop-terminal\settings.json`。可通过 `SCOOP_TERMINAL_CONFIG` 指定其他路径。重启 demo 后读取修改；已有文件不会被默认配置覆盖。
 
-`profiles` 定义可选 shell。`name` 是唯一名称，`command` 是可执行文件和参数组成的数组，省略时启动系统 shell。`startingDirectory` 可使用绝对路径或相对于配置文件的路径。`defaultProfile` 指定 **+** 打开的配置。全局可设置 `fontFace`、`fontSize`、`fontFeatures`、`foreground`、`background`、`historySize` 和 `term`。Unix 自动探测已安装的 `scoop-terminal` terminfo，找不到时使用 `xterm-256color`。[示例配置](demo/settings.example.json)
+`profiles` 定义可选 shell。`name` 是唯一名称，`command` 是可执行文件和参数组成的数组，省略时启动系统 shell。`startingDirectory` 可使用绝对路径或相对于配置文件的路径。`defaultProfile` 指定 **+** 打开的配置。全局可设置 `fontFace`、`fontSize`、`fontFeatures`、`foreground`、`background`、`historySize` 和 `term`。Unix 自动探测已安装的 `scoop-terminal` terminfo，找不到时使用 `xterm-256color`。[示例配置](terminal-ui/examples/demo/settings.example.json)
 
 `fontFace` 使用已安装字体的 family 名称；要显示连字，选择 Cascadia Code、Fira Code 等支持连字的字体。`fontFeatures` 是 OpenType tag 到非负整数的对象，例如 `{"liga": 1, "calt": 1, "ss01": 1}`；每个 tag 是四个可打印 ASCII 字符，`1` 开启、`0` 关闭，部分 feature 允许其他选择值。核心默认允许连字，demo 直接通过 feature 控制，不另设 `ligatures` 开关。Fira Code 的编程连字主要使用 `calt`；要关闭全部连字，可将 `liga`、`clig`、`calt`、`dlig` 都设为 `0`。无效配置会保留文件并在窗口中提示使用了默认设置。
 
