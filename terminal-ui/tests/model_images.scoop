@@ -78,7 +78,7 @@ private class TerminalModelImageTest {
                             coroutineScope<Unit> {
                                 model.start(this)
                                 model.post(TerminalModelCommand.Feed(modelSixel(100L)))
-                                for (turn in 0L..<4L)
+                                for (_ in 0L..<4L)
                                     yieldCoroutine()
                                 currentJobOrNone()!!.cancel()
                                 gate.open()

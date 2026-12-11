@@ -131,7 +131,7 @@ internal class TerminalViewport(
         val previous = if (reading.alternateScreen) alternate else main
         val retired = previous.epoch != reading.bufferEpoch && previous.ranges.size > 0L
         val state = buffer()
-        when (val top = state.top) {
+        when (state.top) {
             case Some(val handle) ->
                 when (handle.state(reading)) {
                     case Invalidated(_) -> {
@@ -171,13 +171,13 @@ internal class TerminalViewport(
                 state.clearSelection()
             endDrag()
         }
-        when (val origin = state.origin) {
+        when (state.origin) {
             case Some(val handle) ->
                 when (handle.state(reading)) {
                     case Invalidated(_) -> {
                         handle.close();
                         state.origin = None
-                        when (val remaining = selection) {
+                        when (selection) {
                             case Some(val selected) -> {
                                 val point = if (state.reversed)
                                     selected.ranges[selected.ranges.size - 1L].end

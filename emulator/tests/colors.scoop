@@ -97,7 +97,7 @@ private class OscColorTest {
         terminal.feed("\u001b]4;1;rgb:0/0/0\u0007\u001bc".toByteArray())
         assertEquals(original, terminal.reading.colors.palette[1L])
         assertFailsWith<IllegalArgumentException> {
-            val invalid = TerminalColors(foreground = TerminalRgb(-1, 0, 0))
+            val _ = TerminalColors(foreground = TerminalRgb(-1, 0, 0))
             Unit
         }
     }

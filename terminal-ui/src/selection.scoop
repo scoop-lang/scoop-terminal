@@ -88,7 +88,6 @@ internal class TerminalWordSelection {
             project(reading, line, additional)
         }
         if (cells.size == 0L) return graphemeRange(reading, position)
-        var cellIndex = 0L
         var low = 0L
         var high = cells.size
         while (low < high) {
@@ -98,7 +97,7 @@ internal class TerminalWordSelection {
             else
                 high = middle
         }
-        cellIndex = clamp(low, 0L, cells.size - 1L)
+        val cellIndex = clamp(low, 0L, cells.size - 1L)
         val scalar = cells[cellIndex].first
         low = 0L;
         high = breaks.size - 1L

@@ -27,7 +27,7 @@ internal class TerminalModelTrackedRange(
 
     public override fun state(reading: TerminalReading): TerminalTrackingState {
         if (isClosed) return TerminalTrackingState.Invalidated(TerminalInvalidation.Closed)
-        when (val bound = binding) {
+        when (binding) {
             case Some(val value) -> {
                 if (value.coreId == 0L) return value.state
                 val visible = reading.trackedRange(value.coreId)

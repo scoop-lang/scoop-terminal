@@ -222,7 +222,7 @@ private class ChromeFrames(private val probe: ChromeProbe, scope: ComponentScope
 }
 
 private suspend fun awaitChrome(stage: String, ready: () -> Boolean) {
-    for (attempt in 0L..<400L) {
+    for (_ in 0L..<400L) {
         if (ready()) return
         currentEventLoop().sleep(Duration.milliseconds(20L))
     }

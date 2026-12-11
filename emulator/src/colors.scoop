@@ -195,15 +195,14 @@ private fun colorIndex(text: String): Long? {
 }
 
 internal fun parseOscColor(text: String): TerminalRgb? {
-    var components: List<String> = []
     val scaled = text.startsWith("rgb:")
-    if (scaled)
-        components = text.substring(4L).split('/')
+    val components: List<String> = if (scaled)
+        text.substring(4L).split('/')
     else if (text.startsWith('#')) {
         val size = text.charLength - 1L
         if (size < 3L || size > 12L || size % 3L != 0L) return None
         val width = size / 3L
-        components = [
+        [
             text.substring(1L, 1L + width),
             text.substring(1L + width, 1L + 2L * width),
             text.substring(1L + 2L * width)

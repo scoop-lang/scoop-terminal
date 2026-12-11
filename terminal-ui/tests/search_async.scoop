@@ -102,7 +102,7 @@ private class TerminalAsyncSearchTest {
                         value
                     }
                     started.receive()
-                    for (turn in 0L..<5L)
+                    for (_ in 0L..<5L)
                         yieldCoroutine()
                     assertFalse(returned.load())
                     try {

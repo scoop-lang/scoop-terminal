@@ -71,14 +71,14 @@ internal class TerminalReadingData(
     /** Sharing text never retains a parent reading or its image data. */
     internal fun textProjection(): TerminalReadingData {
         if (images === TerminalImages.Empty) return this
-        when (val previous = textual.load().value) {
+        when (textual.load().value) {
             case Some(val reading) -> return reading
             case None -> {}
         }
         val next = TextReadingReference(Some(withImages(TerminalImages.Empty)))
         while (true) {
             val previous = textual.load()
-            when (val reading = previous.value) {
+            when (previous.value) {
                 case Some(val reading) -> return reading
                 case None -> {}
             }

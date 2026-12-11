@@ -189,9 +189,9 @@ public class TerminalSearch internal constructor(
                 trimming = false
             return true
         }
-        when (val iterator = characters) {
+        when (characters) {
             case Some(val value) ->
-                when (val next = value.next()) {
+                when (value.next()) {
                     case Some(val character) -> {
                         val text = character.toString()
                         val start = originalOffset
@@ -217,7 +217,7 @@ public class TerminalSearch internal constructor(
             case None -> {}
         }
         characters = None
-        when (val current = line) {
+        when (line) {
             case Some(val value) -> {
                 if (column < rowEnd) {
                     val cell = value.cells[column]

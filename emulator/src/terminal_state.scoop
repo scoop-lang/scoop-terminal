@@ -471,7 +471,7 @@ internal class TerminalState(
         val glyph = lastPrinted
         if (glyph.text != "") {
             val width = clamp(clusterWidth(glyph.text, ambiguousWidth), 1L, 2L)
-            for (index in 0L..<clamp(count, 0L, 65535L))
+            for (_ in 0L..<clamp(count, 0L, 65535L))
                 put(glyph.text, width, glyph.dottedCircle)
         }
     }

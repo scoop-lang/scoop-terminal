@@ -353,7 +353,7 @@ internal class ImageIndexedBuilder(
         if (value < -1 || value.toLong() >= memory.limits.colorRegisters)
             throw IllegalArgumentException(Some("invalid image color register"))
         val key = row / imageTileSide * stride + column / imageTileSide
-        val tile = when (val old = tiles[key]) {
+        val tile = when (tiles[key]) {
             case Some(val tile) -> tile
 
             case None -> {

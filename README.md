@@ -61,6 +61,8 @@ scoop run --release --example demo
 
 2026-12-12 使用 `~/.scoop` 的 Scoop `0.1.0-alpha.1`（`f8c910eb4a93`）在本机 macOS AArch64、release 模式验证：库及 demo 检查和 demo 原生构建通过；核心 190 项、UI 100 项、demo 8 项常规测试全部通过，另有 24 项手工集成或性能测试按原有声明忽略。Unicode 数据版本断言已同步为 18.0.0。
 
+同一工具链下已清理库与 demo 的 52 条 `W0801`，以及测试代码的 26 条同类警告。`scoop build --release -p scoop:scoop.ui.terminal --examples` 构建成功且无警告；库、测试和 demo 的检查及常规测试输出也均无警告，全部 Scoop 源码格式检查通过。
+
 ## 多标签 demo
 
 标题栏的 **+** 打开默认 shell，下拉菜单可选其他配置、搜索历史、跳到上一条命令、复制上次输出或打开配置文件。每个标签独占 PTY、控制器和搜索状态。切换后，后台程序继续运行。退出码显示在终端底部，最后一屏仍可选择和查找，点「重新启动」可重新打开同一配置。

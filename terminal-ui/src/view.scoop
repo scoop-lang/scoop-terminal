@@ -736,7 +736,7 @@ private class TerminalViewElement(
                     modifiers.superKey
                 else
                     modifiers.control
-                when (val link = frame.reading.linkAt(frame.first + row, column)) {
+                when (frame.reading.linkAt(frame.first + row, column)) {
                     case Some(val value) ->
                         if (activate) {
                             linkGesture.begin(value, location, pixels, frame.scaleFactor)
@@ -776,7 +776,7 @@ private class TerminalViewElement(
             if (mapped == TerminalMouseButton.Left && linkGesture.active) {
                 val link = linkGesture
                     .release(
-                        when (val point = pointerPoint) {
+                        when (pointerPoint) {
                             case Some(val value) -> frame.linkAt(value)
                             case None -> None
                         },
@@ -817,7 +817,7 @@ private class TerminalViewElement(
         pixels: TerminalPixelPosition,
         modifiers: Modifiers
     ): Boolean {
-        when (val origin = linkGesture.drag(pixels)) {
+        when (linkGesture.drag(pixels)) {
             case Some(val value) -> {
                 selecting = viewport.select(value)
             }
@@ -868,14 +868,14 @@ private class TerminalViewElement(
             else
                 TerminalMouseButton.WheelDown
             val count = if (steps > 0L) steps else -steps
-            for (index in 0L..<count)
+            for (_ in 0L..<count)
                 sendMouse(TerminalMouseAction.Press, mouse, row, column, pixels, modifiers)
             val horizontalMouse = if (horizontalSteps > 0L)
                 TerminalMouseButton.WheelLeft
             else
                 TerminalMouseButton.WheelRight
             val horizontalCount = if (horizontalSteps > 0L) horizontalSteps else -horizontalSteps
-            for (index in 0L..<horizontalCount)
+            for (_ in 0L..<horizontalCount)
                 sendMouse(
                     TerminalMouseAction.Press,
                     horizontalMouse,
@@ -887,7 +887,7 @@ private class TerminalViewElement(
             return true
         }
         if (!modifiers.shift && session.alternateScroll && frame.atBottom && steps != 0L) {
-            for (index in 0L..<(if (steps > 0L) steps else -steps))
+            for (_ in 0L..<(if (steps > 0L) steps else -steps))
                 sendUserInput(TerminalInput.AlternateScroll(steps > 0L))
             return true
         }
@@ -941,7 +941,7 @@ private class TerminalViewElement(
 
     private fun updateHover(frame: GridGeometry) {
         val point = pointerPoint
-        val captured = when (val modifiers = pointerModifiers) {
+        val captured = when (pointerModifiers) {
             case Some(val value) -> reportMouse(frame, value)
             case None -> false
         }
@@ -1014,7 +1014,7 @@ private class TerminalViewElement(
         linkGesture.cancel()
         val button = reported
         reported = TerminalMouseButton.NonePressed
-        when (val last = lastMouse) {
+        when (lastMouse) {
             case Some(val value) ->
                 if (button != TerminalMouseButton.NonePressed)
                     session

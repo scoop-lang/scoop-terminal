@@ -76,7 +76,7 @@ private class TerminalWorkerSessionTest {
                     pty.emit("\u001b[?2004h")
                     awaitSessionTest { model.current.bracketedPaste }
                     val text = StringBuilder()
-                    for (i in 0L..<5000L)
+                    for (_ in 0L..<5000L)
                         text.append("界")
                     val paste = session.paste(text.toString())
                     awaitSessionTest { pty.waitingToWrite }
@@ -90,7 +90,7 @@ private class TerminalWorkerSessionTest {
                     gate.send(Unit)
                     val expected = StringBuilder()
                     expected.append("\u001b[200~")
-                    for (i in 0L..<2044L)
+                    for (_ in 0L..<2044L)
                         expected.append("界")
                     expected.append("\u001b[201~after")
                     awaitSessionTest { pty.writtenBytes >= expected.toString().byteLength }
@@ -183,7 +183,7 @@ private class TerminalWorkerSessionTest {
                     assertEquals("\u001b[1;3R", pty.writtenText())
                     val producing = AtomicBoolean(true)
                     val producer = launch {
-                        for (iteration in 0L..<60L) {
+                        for (_ in 0L..<60L) {
                             currentEventLoop().sleep(Duration.milliseconds(5L))
                             pty.emit("\u001b[?2026h")
                         }
@@ -371,7 +371,7 @@ private class SessionTestPty : AsyncPty {
     public override suspend fun writeFrom(buffer: NativeByteBuffer, count: Long): Long {
         assertEquals(owner, currentThreadId())
         if (closed) throw IoClosedException()
-        when (val gate = writeGate) {
+        when (writeGate) {
             case Some(val value) -> {
                 waitingToWrite = true;
                 value.receiveOrNone();

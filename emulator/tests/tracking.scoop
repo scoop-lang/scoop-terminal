@@ -156,11 +156,19 @@ private fun range(
 )
 
 private fun available(track: TerminalTrackedRange, reading: TerminalReading): TerminalRange =
-    when (val value = track.state(reading)) {
+    when (track.state(reading)) {
         case Available(val range) -> range
 
         case Invalidated(val reason) -> {
-            fail(Some(f"unexpected tracking invalidation: {reason}"));
+            val description = when (reason) {
+                case TerminalInvalidation.Overwritten -> "overwritten"
+                case TerminalInvalidation.Deleted -> "deleted"
+                case TerminalInvalidation.Evicted -> "evicted"
+                case TerminalInvalidation.Stale -> "stale"
+                case TerminalInvalidation.Closed -> "closed"
+                case TerminalInvalidation.Rejected -> "rejected"
+            }
+            fail(Some("unexpected tracking invalidation: " + description));
             throw IllegalStateException()
         }
     }

@@ -107,7 +107,7 @@ private class TerminalIndexedImageTest {
         val palette = registers.snapshot()
         val versions = [ArrayList<Long>(), ArrayList<Long>()]
         val work: (Long) -> Unit = { worker ->
-            for (iteration in 0L..<100L) {
+            for (_ in 0L..<100L) {
                 source
                     .retain()
                     .use { retained ->
