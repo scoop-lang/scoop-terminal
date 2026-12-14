@@ -1,0 +1,47 @@
+package scoop.ui.terminal
+
+import scoop.platform.time.MonotonicInstant
+import scoop.time.Duration
+
+/** Limit only sustained output. A later batch never moves an existing deadline forward. */
+internal class TerminalOutputLayout {
+    private val interval = Duration.milliseconds(40L)
+    private var last: MonotonicInstant? = None
+    private var due: MonotonicInstant? = None
+    val pending: Boolean get() = due != None
+
+    /** None requests the next frame. The first backed-up batch always takes that path. */
+    fun request(queued: Long, now: MonotonicInstant): MonotonicInstant? {
+        if (queued < 16384L) {
+            reset()
+            return None
+        }
+        when (last) {
+            case Some(val previous) -> {
+                val next = previous + interval
+                if (now < next) {
+                    due = Some(next)
+                    return due
+                }
+            }
+
+            case None -> {}
+        }
+        last = Some(now)
+        due = None
+        return None
+    }
+
+    fun tick(now: MonotonicInstant): Boolean {
+        val next = due ?: return false
+        if (now < next) return false
+        last = Some(now)
+        due = None
+        return true
+    }
+
+    fun reset() {
+        last = None
+        due = None
+    }
+}

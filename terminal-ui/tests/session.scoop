@@ -14,6 +14,46 @@ import scoop.time.Duration
 
 @Test
 private class TerminalWorkerSessionTest {
+    @Test fun queryOnlyTailFlushesTheViewWithoutPublishingAFakeModelChange() {
+        eventLoop()
+            .run {
+                val model = TerminalModel
+                    .create(output = TerminalOutputLimits(batchBlocks = 1L)) { Terminal(8L, 2L) }
+                val pty = SessionTestPty()
+                val session = TerminalEmulatorSession(model, pty)
+                val backlog = ArrayList<Long>()
+                val revisions = ArrayList<Long>()
+                val observer = session
+                    .observe {
+                        revisions.add(session.reading.screenRevision);
+                        Unit
+                    }
+                val view = session
+                    .attach { queued ->
+                        backlog.add(queued);
+                        Unit
+                    }
+                try {
+                    for (text in ["a", "b", "\u001b[6n"]) {
+                        model.reserveOutput(8192L)
+                        model.postOutput(text.toByteArray())
+                    }
+                    session.launch(this)
+                    model.submit(TerminalModelCommand.Barrier)
+                    assertEquals(2L, revisions.size)
+                    assertEquals(3L, backlog.size)
+                    assertEquals(5L, backlog[0L])
+                    assertEquals(4L, backlog[1L])
+                    assertEquals(0L, backlog[2L])
+                    assertEquals("b", session.reading.lines(0L, 1L)[0L].cells[1L].text)
+                } finally {
+                    view.dispose()
+                    observer.dispose()
+                    session.close()
+                }
+            }
+    }
+
     @Test fun aFullOutputQueueStopsReadingUntilPublicationAndDrainsBeforeExit() {
         eventLoop()
             .run {

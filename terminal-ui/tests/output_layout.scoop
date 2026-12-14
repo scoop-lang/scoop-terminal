@@ -1,0 +1,38 @@
+package scoop.ui.terminal
+
+import scoop.platform.time.MonotonicInstant
+import scoop.test.*
+import scoop.time.Duration
+
+@Test
+private class TerminalOutputLayoutTest {
+    @Test fun onlySustainedBacklogDefersAndNewBatchesCannotMoveTheDeadline() {
+        val layout = TerminalOutputLayout()
+        val start = MonotonicInstant(10L, 0)
+        val due = start + Duration.milliseconds(40L)
+        assertEquals(None, layout.request(0L, start))
+        assertEquals(None, layout.request(16383L, start))
+        assertEquals(None, layout.request(16384L, start))
+        for (i in 1L..<33L)
+            assertEquals(Some(due), layout.request(65536L, start + Duration.milliseconds(i)))
+        assertFalse(layout.tick(start))
+        assertTrue(layout.tick(due))
+        assertFalse(layout.tick(due))
+        assertEquals(Some(due + Duration.milliseconds(40L)), layout.request(65536L, due))
+        assertEquals(None, layout.request(65536L, due + Duration.milliseconds(50L)))
+        assertFalse(layout.pending)
+    }
+
+    @Test fun drainAndCancellationDisarmOldWakeupsAndRestoreImmediateOutput() {
+        val layout = TerminalOutputLayout()
+        val now = MonotonicInstant(2L, 0)
+        for (drain in [true, false]) {
+            assertEquals(None, layout.request(32768L, now))
+            val due = layout.request(32768L, now)!!
+            assertTrue(layout.pending)
+            if (drain) assertEquals(None, layout.request(0L, now)) else layout.reset()
+            assertFalse(layout.pending)
+            assertFalse(layout.tick(due))
+        }
+    }
+}

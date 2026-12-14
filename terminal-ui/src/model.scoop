@@ -43,6 +43,7 @@ internal class TerminalModel private constructor(
     private var outputBlocks = 0L
     private var activeBytes = 0L
     val queuedOutputBytes: Long get() = outputBytes - activeBytes
+    val publishingOutput: Boolean get() = activeBytes != 0L
     private val tracked = HashMap<Long, TerminalModelTrackedRange>()
     private var released = ArrayList<Long>()
     private var nextTracking = -1L
