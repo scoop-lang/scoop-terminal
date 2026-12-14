@@ -1,0 +1,65 @@
+package scoop.terminal.emulator
+
+import scoop.platform.env.environmentVariable
+import scoop.platform.fs.*
+import scoop.platform.time.MonotonicTimeSource
+import scoop.test.*
+import scoop.text.toLong
+
+@Test
+private class TerminalOutputBenchmark {
+    @Test
+    @Ignore("manual replay of captured PTY bytes or deterministic mixed text")
+    fun outputReplay() {
+        val bytes = when (environmentVariable("SCOOP_TERMINAL_REPLAY")) {
+            case Some(val path) -> Path.fromOsString(path).readAllBytes()
+
+            case None -> {
+                val lines = StringBuilder()
+                for (index in 0L..<8000L)
+                    lines.append(f"line ${index}: 中文日志 status=ok e\u0301 👩🏽‍💻\r\n")
+                lines.toString().toByteArray()
+            }
+        }
+        val chunk = (environmentVariable("SCOOP_TERMINAL_CHUNK")?.decodeUtf8() ?: "65536").toLong()
+        assertTrue(chunk > 0L && bytes.size > 0L)
+        val blocks = Array<Array<Byte>>(1L + (bytes.size - 1L) / chunk) { index ->
+            val offset = index * chunk
+            val left = bytes.size - offset
+            Array<Byte>(if (left < chunk) left else chunk) { i -> bytes[offset + i] }
+        }
+        val terminal = Terminal(
+            116L, 37L, 10000L,
+            graphics = TerminalGraphicsSupport(sixel = true, kitty = true)
+        )
+        try {
+            val start = MonotonicTimeSource.now()
+            for (block in blocks)
+                terminal.feed(block)
+            val ns = (MonotonicTimeSource.now() - start).inWholeNanoseconds
+            terminal.finishOutput()
+            val reading = terminal.reading
+            when (environmentVariable("SCOOP_TERMINAL_EXPECT")) {
+                case Some(val path) -> {
+                    val startAnchor = reading.anchorAt(0L, 0L)!!
+                    val end = reading
+                        .anchorAt(
+                            reading.historySize + reading.cursor.row,
+                            reading.cursor.column
+                        )!!
+                    val actual = reading.text(TerminalRange(startAnchor, end))!!
+                    assertEquals(Path.fromOsString(path).readText(), actual)
+                }
+
+                case None -> {}
+            }
+            println(
+                f"BENCH name=outputReplay columns=116 rows=37 bytes=${bytes.size} chunk=${
+                    chunk
+                } history=${reading.historySize} ns=${ns}"
+            )
+        } finally {
+            terminal.close()
+        }
+    }
+}
