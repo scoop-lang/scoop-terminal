@@ -13,7 +13,16 @@ private enum TerminalModelOutcome {
 private struct TerminalModelRequest(
     val command: TerminalModelCommand,
     val bytes: Long,
-    val completion: Channel<TerminalModelOutcome>?
+    val completion: Channel<TerminalModelOutcome>?,
+    val outputBlocks: Long = 0L
+)
+
+/** Separate from the UI budget. Counts every block until publication, including the active batch. */
+internal struct TerminalOutputLimits(
+    val bytes: Long = 131072L,
+    val blocks: Long = 256L,
+    val batchBytes: Long = 65536L,
+    val batchBlocks: Long = 64L
 )
 
 /** Window-owned FIFO with one synchronous command at a time on a dedicated model worker. */
@@ -21,12 +30,19 @@ internal class TerminalModel private constructor(
     state: TerminalModelState,
     internal val executor: MultiThreadExecutor,
     private val maxOperations: Long,
-    private val maxBytes: Long
+    private val maxBytes: Long,
+    private val output: TerminalOutputLimits
 ) : AsyncCloseable {
     private var state: TerminalModelState? = Some(state)
     private val requests = ArrayDeque<TerminalModelRequest>()
     private val ready = Channel<Unit>(1L)
     private val space = Channel<Unit>(1L)
+    private val outputSpace = Channel<Unit>(1L)
+    private var reserved = 0L
+    private var outputBytes = 0L
+    private var outputBlocks = 0L
+    private var activeBytes = 0L
+    val queuedOutputBytes: Long get() = outputBytes - activeBytes
     private val tracked = HashMap<Long, TerminalModelTrackedRange>()
     private var released = ArrayList<Long>()
     private var nextTracking = -1L
@@ -46,9 +62,22 @@ internal class TerminalModel private constructor(
         suspend fun create(
             maxOperations: Long = 1024L,
             maxBytes: Long = 8388608L,
+            output: TerminalOutputLimits = TerminalOutputLimits(),
             create: () -> Terminal
         ): TerminalModel {
-            if (maxOperations <= 0L || maxBytes < 256L)
+            if (maxOperations <=
+                0L ||
+                maxBytes <
+                256L ||
+                output.bytes <=
+                0L ||
+                output.blocks <=
+                0L ||
+                output.batchBytes <=
+                0L ||
+                output.batchBlocks <=
+                0L
+            )
                 throw IllegalArgumentException(Some("invalid terminal model queue limits"))
             val executor = multiThreadExecutor {
                 workers = 1;
@@ -66,7 +95,7 @@ internal class TerminalModel private constructor(
                         }
                     }
                 }
-                return TerminalModel(state, executor, maxOperations, maxBytes)
+                return TerminalModel(state, executor, maxOperations, maxBytes, output)
             } catch (error: Throwable) {
                 nonCancellableScope {
                     executor.requestShutdown()
@@ -95,7 +124,7 @@ internal class TerminalModel private constructor(
         enqueue(command, None)
     }
 
-    /** PTY reads wait for admission and publication, so a slow decoder backpressures further reads. */
+    /** A barrier or command with a receipt waits for its own publication. */
     suspend fun submit(command: TerminalModelCommand): TerminalModelPublication {
         val cost = modelCommandBytes(command)
         if (cost > maxBytes)
@@ -119,6 +148,70 @@ internal class TerminalModel private constructor(
         operations += 1L
         bytes += cost
         ready.trySend(Unit)
+    }
+
+    /** One reader. Its pending read reserves capacity, never a position ahead of user input. */
+    suspend fun reserveOutput(size: Long): Long {
+        if (size <= 0L || reserved != 0L) throw IllegalStateException(Some("invalid PTY read"))
+        while (!closing && (outputBlocks >= output.blocks || outputBytes >= output.bytes))
+            outputSpace.receiveOrNone()
+        if (closing) throw IllegalStateException(Some("terminal model is closed"))
+        reserved = clamp(size, 1L, clamp(output.bytes - outputBytes, 1L, output.batchBytes))
+        return reserved
+    }
+
+    fun cancelRead() {
+        reserved = 0L
+    }
+
+    fun postOutput(block: Array<Byte>) {
+        if (closing || block.size == 0L || block.size > reserved)
+            throw IllegalStateException(Some("invalid PTY output"))
+        reserved = 0L
+        requests
+            .addLast(TerminalModelRequest(TerminalModelCommand.Feed(block), block.size, None, 1L))
+        outputBlocks += 1L
+        outputBytes += block.size
+        ready.trySend(Unit)
+    }
+
+    /** Only adjacent, already admitted PTY reads can share a feed. Never wait to fill a batch. */
+    private fun takeRequest(): TerminalModelRequest {
+        val first = requests.removeFirst()
+        if (first.outputBlocks == 0L) return first
+        var count = 1L
+        var length = first.bytes
+        for (next in requests) {
+            if (next.outputBlocks ==
+                0L ||
+                count >=
+                output.batchBlocks ||
+                next.bytes >
+                output.batchBytes -
+                length
+            )
+                break
+            length += next.bytes
+            count += 1L
+        }
+        activeBytes = length
+        if (count == 1L) return first
+        val data = MutableArray<Byte>(length) { 0.toByte() }
+        var offset = 0L
+        for (index in 0L..<count) {
+            val block = if (index == 0L) first else requests.removeFirst()
+            when (block.command) {
+                case Feed(val bytes) -> bytes.copyInto(data, 0L, offset, bytes.size)
+                case _ -> throw IllegalStateException(Some("invalid PTY batch"))
+            }
+            offset += block.bytes
+        }
+        return TerminalModelRequest(
+            TerminalModelCommand.Feed(data.copyOfPrefix(length)),
+            length,
+            None,
+            count
+        )
     }
 
     fun track(
@@ -187,7 +280,7 @@ internal class TerminalModel private constructor(
                     ready.receive()
                     continue
                 }
-                val request = requests.removeFirst()
+                val request = takeRequest()
                 try {
                     val result = apply(core, request.command)
                     publish(result)
@@ -196,9 +289,16 @@ internal class TerminalModel private constructor(
                     request.completion?.trySend(TerminalModelOutcome.Failed(error))
                     throw error
                 } finally {
-                    operations -= 1L
-                    bytes -= request.bytes
-                    space.trySend(Unit)
+                    if (request.outputBlocks > 0L) {
+                        outputBlocks -= request.outputBlocks
+                        outputBytes -= request.bytes
+                        activeBytes = 0L
+                        outputSpace.trySend(Unit)
+                    } else {
+                        operations -= 1L
+                        bytes -= request.bytes
+                        space.trySend(Unit)
+                    }
                 }
             }
         } catch (error: CancellationException) {
@@ -219,6 +319,11 @@ internal class TerminalModel private constructor(
             requests.removeFirst().completion?.trySend(TerminalModelOutcome.Failed(failure))
         operations = 0L
         bytes = 0L
+        reserved = 0L
+        activeBytes = 0L
+        outputBytes = 0L
+        outputBlocks = 0L
+        outputSpace.close()
         released.clear()
         val handles = ArrayList<TerminalModelTrackedRange>()
         for (handle in tracked.values)
@@ -276,6 +381,12 @@ internal class TerminalModel private constructor(
                 stopped.close()
             }
         }
+    }
+
+    /** Explicit session cancellation may discard queued work. Natural EOF uses a Finish receipt. */
+    fun cancelPending() {
+        closing = true
+        driver?.cancel()
     }
 
     public override suspend fun close() {

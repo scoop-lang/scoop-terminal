@@ -340,6 +340,7 @@ public class TerminalEmulatorSession internal constructor(
         nonCancellableScope {
             session.clipboardBridge.close()
             session.driver?.cancel()
+            session.model.cancelPending()
             try {
                 session.pty.close()
                 session.driver?.join()
@@ -464,17 +465,30 @@ public class TerminalEmulatorSession internal constructor(
 
     private suspend fun readOutput() {
         val buffer = NativeByteBuffer.allocate(8192L)
+        var bytes = 0L
+        var blocks = 0L
         try {
             while (true) {
                 buffer.clear()
-                val count = pty.readInto(buffer)
+                val capacity = model.reserveOutput(8192L)
+                val count = pty.readInto(buffer, capacity)
                 if (count == 0L) {
+                    model.cancelRead()
                     model.submit(TerminalModelCommand.Finish)
                     return
                 }
-                model.submit(TerminalModelCommand.Feed(buffer.readBytes(count)))
+                model.postOutput(buffer.readBytes(count))
+                bytes += count
+                blocks += 1L
+                // An always-readable PTY must still give the window and model driver a turn.
+                if (bytes >= 65536L || blocks >= 64L) {
+                    yieldCoroutine()
+                    bytes = 0L
+                    blocks = 0L
+                }
             }
         } finally {
+            model.cancelRead()
             buffer.close()
         }
     }

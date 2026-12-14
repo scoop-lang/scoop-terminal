@@ -14,6 +14,39 @@ import scoop.time.Duration
 
 @Test
 private class TerminalWorkerSessionTest {
+    @Test fun aFullOutputQueueStopsReadingUntilPublicationAndDrainsBeforeExit() {
+        eventLoop()
+            .run {
+                val model = TerminalModel
+                    .create(output = TerminalOutputLimits(bytes = 12L)) { Terminal(16L, 3L) }
+                val pty = SessionTestPty()
+                val gate = Channel<Unit>(1L)
+                val session = TerminalEmulatorSession(
+                    model, pty,
+                    writeLimits = TerminalWriteLimits(maxQueuedBytes = 8192L, maxEntries = 1L)
+                )
+                pty.writeGate = Some(gate)
+                session.launch(this)
+                try {
+                    pty.emit("\u001b[6n\u001b[6n\u001b[6nABCDEFGHIJKLM")
+                    awaitSessionTest { pty.waitingToWrite && pty.readBytes == 12L }
+                    for (_ in 0L..<5L)
+                        yieldCoroutine()
+                    assertEquals(12L, pty.readBytes)
+                    gate.send(Unit)
+                    awaitSessionTest { pty.readBytes == 25L && pty.writtenBytes == 18L }
+                    pty.exit(0)
+                    assertSessionExit(session.awaitExit(), 0)
+                    assertEquals(0L, model.queuedOutputBytes)
+                    assertEquals("M", session.reading.lines(0L, 1L)[0L].cells[12L].text)
+                    assertEquals("\u001b[1;1R\u001b[1;1R\u001b[1;1R", pty.writtenText())
+                } finally {
+                    gate.close()
+                    session.close()
+                }
+            }
+    }
+
     @Test fun realPtyImmediateExitDrainsItsTailThroughTheBackgroundModel() {
         val windows = operatingSystem == OperatingSystem.Windows
         val child = if (windows)
@@ -340,6 +373,7 @@ private class SessionTestPty : AsyncPty {
     private val written = ArrayList<Byte>()
     var writeGate: Channel<Unit>? = None
     var waitingToWrite = false
+    var readBytes = 0L
     private var status: ExitStatus? = None
     private var pending: Array<Byte> = []
     private var offset = 0L
@@ -366,6 +400,7 @@ private class SessionTestPty : AsyncPty {
         val amount = clamp(pending.size - offset, 0L, count)
         buffer.writeBytes(pending, offset, amount)
         offset += amount
+        readBytes += amount
         return amount
     }
     public override suspend fun writeFrom(buffer: NativeByteBuffer, count: Long): Long {
