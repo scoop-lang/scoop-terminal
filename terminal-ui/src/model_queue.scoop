@@ -68,7 +68,7 @@ internal class TerminalModelQueue(private val limits: TerminalOutputLimits) {
     }
 
     fun post(block: Array<Byte>) {
-        lock
+        val wake = lock
             .withLock {
                 checkOpen()
                 if (block.size == 0L || block.size > reserved)
@@ -80,8 +80,10 @@ internal class TerminalModelQueue(private val limits: TerminalOutputLimits) {
                     )
                 blocks += 1L
                 bytes += block.size
+                requests.size == 1L
             }
-        ready.trySend(Unit)
+        // Once work is visible the consumer drains all adjacent short reads.
+        if (wake) ready.trySend(Unit)
     }
 
     /** Include every in-flight result until the host finishes publishing it. */

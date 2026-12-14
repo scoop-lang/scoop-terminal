@@ -129,6 +129,97 @@ private class TerminalWorkerSessionTest {
             }
     }
 
+    @Test fun independentLoopReadsWritesResizesAndDrainsBeforeExit() {
+        if (operatingSystem == OperatingSystem.Windows) return
+        val child = command(Path.fromString("/bin/sh")) {
+            arg(OsString.fromString("-c"))
+            arg(
+                OsString
+                    .fromString(
+                        "printf '\\033]2;ready\\007'; read line; stty size; printf '\\033[?2026hDONE'; exit 9"
+                    )
+            )
+        }
+        val window = currentThreadId()
+        withTerminalPtyLoop {
+            eventLoop()
+                .run {
+                    val(owner, pty) = openTerminalPty(child, 20L, 6L, false)
+                    val model = TerminalModel.create { Terminal(20L, 6L) }
+                    val ready = AtomicBoolean(false)
+                    val session = TerminalEmulatorSession(
+                        model,
+                        pty,
+                        ptyLoop = owner,
+                        onTitle = { title ->
+                            assertEquals(window, currentThreadId())
+                            if (title == "ready") ready.store(true)
+                        }
+                    )
+                    try {
+                        assertNotEquals(window, owner!!.execute { currentThreadId() })
+                        session.launch(this)
+                        awaitSessionTest { ready.load() }
+                        session.requestSize(32L, 7L)
+                        model.submit(TerminalModelCommand.Barrier)
+                        session.send(TerminalInput.Text("ok\r"))
+                        awaitSessionTest { !sessionRunning(session.state) }
+                        assertSessionExit(session.awaitExit(), 9)
+                        for (expected in ["7 32", "DONE"]) {
+                            val query = session.search(expected)
+                            try {
+                                assertEquals(1L, query.nextPage().matches.size)
+                            } finally {
+                                query.close()
+                            }
+                        }
+                    } finally {
+                        session.close()
+                        session.close()
+                    }
+                    assertTrue(model.executor.isTerminated)
+                }
+        }
+    }
+
+    @Test fun independentLoopSurvivesFailedSpawnAndClosingASiblingPty() {
+        if (operatingSystem == OperatingSystem.Windows) return
+        val missing = command(Path.fromString("/scoop-terminal-no-such-executable")) {}
+        val cat = command(Path.fromString("/bin/cat")) {}
+        withTerminalPtyLoop {
+            eventLoop()
+                .run {
+                    var failed = false
+                    try {
+                        val(io, endpoint) = openTerminalPty(missing, 32L, 7L, false)
+                        io!!.execute { endpoint.close() }
+                    } catch (_: PlatformException) {
+                        failed = true
+                    }
+                    assertTrue(failed)
+                    val(io, pty) = openTerminalPty(cat, 32L, 7L, false)
+                    val model = TerminalModel.create { Terminal(32L, 7L) }
+                    val session = TerminalEmulatorSession(model, pty, ptyLoop = io)
+                    try {
+                        session.launch(this)
+                        // Closing a second tab must leave the original read pending
+                        // and the shared event loop available to service it.
+                        val(other, sibling) = openTerminalPty(cat, 32L, 7L, false)
+                        try {
+                            assertTrue(io!! === other!!)
+                        } finally {
+                            other!!.execute { sibling.close() }
+                        }
+                        session.send(TerminalInput.Text("s\r"))
+                        awaitSessionTest { session.reading.screenRevision > 0L }
+                    } finally {
+                        session.close()
+                    }
+                    assertTrue(model.executor.isTerminated)
+                }
+        }
+    }
+
     @Test fun blockedWriterAppliesBackpressureAndCancellationPreservesTheStream() {
         eventLoop()
             .run {

@@ -24,7 +24,7 @@ private class TerminalNativeFrameBenchmark {
     fun windowFrames() {
         val probe = NativeFrameProbe()
         UiHost { host, active, event -> probe.event(host, active, event) }
-            .use { host -> Application().runWithAsyncio(host) }
+            .use { host -> withTerminalPtyLoop { Application().runWithAsyncio(host) } }
         assertTrue(probe.finished)
     }
 
@@ -34,7 +34,7 @@ private class TerminalNativeFrameBenchmark {
         if (operatingSystem == OperatingSystem.Windows) return
         val probe = NativeFrameProbe(bulk = true)
         UiHost { host, active, event -> probe.event(host, active, event) }
-            .use { host -> Application().runWithAsyncio(host) }
+            .use { host -> withTerminalPtyLoop { Application().runWithAsyncio(host) } }
         assertTrue(probe.finished)
     }
 }

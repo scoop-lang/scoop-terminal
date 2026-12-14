@@ -30,7 +30,8 @@ public class TerminalEmulatorSession internal constructor(
     private val onWorkingDirectory: (TerminalWorkingDirectory?) -> Unit = {},
     private val onProgress: (TerminalProgress) -> Unit = {},
     private val onDiagnostic: (String) -> Unit = {},
-    private val writeLimits: TerminalWriteLimits = TerminalWriteLimits()
+    private val writeLimits: TerminalWriteLimits = TerminalWriteLimits(),
+    private val ptyLoop: TerminalPtyLoop? = None
 ) : AsyncCloseable {
     private val snapshots = TerminalSnapshotPool()
     private val searches = TerminalSearchExecutor()
@@ -166,7 +167,6 @@ public class TerminalEmulatorSession internal constructor(
             writeLimits: TerminalWriteLimits = TerminalWriteLimits()
         ): TerminalEmulatorSession {
             val application = currentApplicationScope()
-            val loop = currentEventLoop()
             requirePtySize(columns, rows)
             if (synchronizedOutputTimeout <= Duration.ZERO || clipboardReadTimeout <= Duration.ZERO)
                 throw IllegalArgumentException(Some("terminal service timeouts must be positive"))
@@ -178,8 +178,8 @@ public class TerminalEmulatorSession internal constructor(
                             imageLimits, imageDecoder = Some(TerminalCpuImageDecoder())
                     )
                 }
-            val pty = try {
-                loop.spawnPty(command, columns, rows, searchPath)
+            val(io, pty) = try {
+                openTerminalPty(command, columns, rows, searchPath)
             } catch (error: Throwable) {
                 model.close()
                 throw error
@@ -191,12 +191,15 @@ public class TerminalEmulatorSession internal constructor(
                     onTitle,
                     onBell,
                     synchronizedOutputTimeout, clipboard, clipboardReadTimeout, onHostServiceError,
-                    onWorkingDirectory, onProgress, onDiagnostic, writeLimits
+                    onWorkingDirectory, onProgress, onDiagnostic, writeLimits, io
                 )
             } catch (error: Throwable) {
                 nonCancellableScope {
                     try {
-                        pty.close()
+                        when (io) {
+                            case Some(val owner) -> owner.execute { pty.close() }
+                            case None -> pty.close()
+                        }
                     } finally {
                         model.close()
                     }
@@ -342,7 +345,7 @@ public class TerminalEmulatorSession internal constructor(
             session.driver?.cancel()
             session.model.cancelPending()
             try {
-                session.pty.close()
+                session.onPty { session.pty.close() }
                 session.driver?.join()
             } finally {
                 try {
@@ -406,10 +409,16 @@ public class TerminalEmulatorSession internal constructor(
             coroutineScope<TerminalSessionState> {
                 val scope = this
                 session.deadlineScope = Some(scope)
-                val output = scope.async { session.readOutput() }
+                val output = scope
+                    .async {
+                        session.onPty { session.readOutput() }
+                        // EOF is a window command with a publication receipt. It follows
+                        // every admitted block, even if the child exited before the drain.
+                        session.model.submit(TerminalModelCommand.Finish)
+                    }
                 val child = scope
                     .async {
-                        val status = session.pty.wait()
+                        val status = session.onPty { session.pty.wait() }
                         session.childExited = true
                         session.writeSpace.trySend(Unit)
                         status
@@ -443,7 +452,7 @@ public class TerminalEmulatorSession internal constructor(
             case None -> initial
         }
         try {
-            pty.close()
+            onPty { pty.close() }
         } catch (error: Throwable) {
             result = sessionFailure(result, error)
         }
@@ -463,6 +472,13 @@ public class TerminalEmulatorSession internal constructor(
         notifyObservers()
     }
 
+    // Injected PTYs already belong to the caller's event loop.
+    private suspend fun <T> onPty(block: suspend () -> T): T = when (ptyLoop) {
+        case Some(val owner) -> owner.execute(block)
+        case None -> block()
+    }
+
+    // Only the endpoint and thread-safe inbox are shared with this reader.
     private suspend fun readOutput() {
         val buffer = NativeByteBuffer.allocate(8192L)
         var bytes = 0L
@@ -473,14 +489,12 @@ public class TerminalEmulatorSession internal constructor(
                 val capacity = model.reserveOutput(8192L)
                 val count = pty.readInto(buffer, capacity)
                 if (count == 0L) {
-                    model.cancelRead()
-                    model.submit(TerminalModelCommand.Finish)
                     return
                 }
                 model.postOutput(buffer.readBytes(count))
                 bytes += count
                 blocks += 1L
-                // An always-readable PTY must still give the window and model driver a turn.
+                // Keep writes, resizes and cancellation responsive on a busy PTY.
                 if (bytes >= 65536L || blocks >= 64L) {
                     yieldCoroutine()
                     bytes = 0L
@@ -558,7 +572,7 @@ public class TerminalEmulatorSession internal constructor(
         }
         if (publication.resizePty && running && !childExited && !closed) {
             try {
-                pty.resize(publication.size.columns, publication.size.rows)
+                onPty { pty.resize(publication.size.columns, publication.size.rows) }
             } catch (_: IoClosedException) {
                 childExited = true
             }
@@ -622,7 +636,7 @@ public class TerminalEmulatorSession internal constructor(
                         val remaining = bytes.size - offset
                         val count = if (remaining < 8192L) remaining else 8192L
                         buffer.writeBytes(bytes, offset, count)
-                        pty.writeFully(buffer)
+                        onPty { pty.writeFully(buffer) }
                         offset += count
                     }
                     writingBytes = 0L
