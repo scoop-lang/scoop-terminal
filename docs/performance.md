@@ -2,7 +2,7 @@
 
 固定基线为 `d990f72`，M5 为 `89cdabb`。本节先记录优化前的数据，后续结果按提交追加。原始关键指标保存在 [performance-baseline.json](performance-baseline.json)。这是一次本机采样，不能当作跨机器性能保证。
 
-大文件 `cat` 的真实 PTY 测量、原型对照和分阶段验收见[大量输出性能优化方案](terminal-output-performance-plan.md)。该方案单独以 `712f934` 为基线。
+大文件 `cat` 单独以 `712f934` 为基线。见[三步实测结果](terminal-output-performance-plan.md#分阶段实测)和[逐次数据](performance-output.json)。
 
 ## 运行方式与边界
 
