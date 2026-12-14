@@ -273,6 +273,45 @@ internal class TerminalState(
         }
     }
 
+    // Preserve the scalar path for a preceding Prepend/combining cluster. Following
+    // marks still see the final printed cell, including at the right margin.
+    public override fun printPlainRun(bytes: Array<Byte>, offset: Long): Long {
+        val grid = screen
+        if (grid.pendingWrap ||
+            modes.insert ||
+            charset !=
+            0 ||
+            links.active !=
+            0L ||
+            grid.left !=
+            0L ||
+            grid.right !=
+            grid.columns -
+            1L ||
+            style !=
+            TerminalStyle()
+        )
+            return 0L
+        when (combining) {
+            case Some(val previous) -> {
+                val glyph = previous[startColumn].text
+                if (glyph.charLength != 1L || !plainScalar(glyph.getCharAt(0L).code)) return 0L
+            }
+
+            case None -> {}
+        }
+        val position = grid.column
+        val row = grid.current
+        val run = row.appendPlainRun(position, bytes, offset)
+        if (run.columns == 0L) return 0L
+        combining = Some(row)
+        startColumn = position + run.columns - run.lastWidth
+        lastPrinted = row[startColumn]
+        moveAfter(position, run.columns)
+        changed = true
+        return run.bytes
+    }
+
     public override fun print(character: Char) {
         val active = if ((charset and 4) != 0) 2 else 1
         val displayed = if ((charset and active) != 0) lineCharacter(character) else character

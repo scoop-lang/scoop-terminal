@@ -7,6 +7,9 @@ private class TerminalFastTextTest {
     @Test fun everyByteSplitMatchesScalarPrintingIncludingWrapAndClusterExtension() {
         for (
             input in [
+                "ab一B龿x\u0301中\uFE0F\u001b[2b\u001b[6n",
+                "12345汉字ABC\u001b[?7l末尾xy\u001b[?7h\u0600中",
+                "中\u001b[31mABC文\u001b[0m中英a\u001b[2D重写",
                 "  abcDEF  中文。Ａ\u0301\u001b[3b\u001b[6n",
                 "a\u0600bcde\u0301x1\uFE0F\u20E3A🇨🇳🇫🇷B👩🏽‍💻Z",
                 "界中\uFE0F👩\u200d💻👨🇬🇧a\u001b[?7labcdefg",
@@ -34,6 +37,29 @@ private class TerminalFastTextTest {
         ]
         for (split in 0L..invalid.size)
             compareStream(4L, invalid, split)
+    }
+
+    @Test fun plainRunsStopBeforeInvalidUtf8AndWorkAcrossStorageBoundaries() {
+        val invalid = [
+            0xe4.toByte(),
+            0xb8.toByte(),
+            90.toByte(),
+            0xe9.toByte(),
+            0xff.toByte(),
+            0x80.toByte(),
+            0xe4.toByte(),
+            0xb8.toByte()
+        ]
+        for (split in 0L..invalid.size)
+            compareStream(5L, invalid, split)
+        val line = StringBuilder()
+        for (_ in 0L..<128L)
+            line.append("中x")
+        line.append("龿\u0301\u001b[2b\r\n一\u001b[6n")
+        val bytes = line.toString().toByteArray()
+        for (columns in [159L, 160L, 161L, 257L, 513L])
+            for (split in [0L, 211L, 212L, 213L, 342L, bytes.size])
+                compareStream(columns, bytes, split)
     }
 
     @Test fun mixedScrollbackSurvivesIrregularBatchesReflowAndOldReadings() {

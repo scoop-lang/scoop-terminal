@@ -161,6 +161,16 @@ internal class ScreenRow(
         (changes.images?.placementCount ?: 0L) ==
         0L
 
+    fun appendPlainRun(column: Long, bytes: Array<Byte>, offset: Long): PrintedRun {
+        if (!canAppend(column, 1L)) return PrintedRun()
+        val run = cells.appendPlainRun(bytes, offset)
+        if (run.columns > 0L) {
+            used += run.columns
+            invalidate(edits = run.scalars)
+        }
+        return run
+    }
+
     fun appendPrinted(column: Long, cell: TerminalCell): Boolean {
         if (cell.linkId != 0L || !canAppend(column, cell.width)) return false
         cells.append(cell)

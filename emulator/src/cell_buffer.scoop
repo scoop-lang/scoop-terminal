@@ -3,27 +3,100 @@ package scoop.terminal.emulator
 /** Shared immutable strings for the printable bytes in Ground state. */
 internal val printedAscii = Array<String>(128L) { code -> code.toInt().toChar().toString() }
 
+/** Physical columns and scalar edits differ for double-width glyphs. */
+internal struct PrintedRun(
+    val bytes: Long = 0L,
+    val columns: Long = 0L,
+    val scalars: Long = 0L,
+    val lastWidth: Long = 0L
+)
+
+/** Default text has no per-cell decoration. A styled ASCII run shares one immutable record. */
+internal class CellAttributes(
+    val style: TerminalStyle,
+    val intrinsicWidth: Long = 0L,
+    val dottedCircle: Boolean = false,
+    val linkId: Long = 0L,
+    val anchorWidth: Long = 0L
+)
+
+internal struct StoredCell(
+    val text: String,
+    val width: Long,
+    val attributes: CellAttributes? = None
+) {
+    fun expand(): TerminalCell = when (attributes) {
+        case None -> TerminalCell(text, width)
+        case Some(val a) ->
+            TerminalCell(
+                text,
+                width,
+                a.style,
+                a.intrinsicWidth,
+                a.dottedCircle,
+                a.linkId,
+                a.anchorWidth
+            )
+    }
+}
+
+private fun compact(cell: TerminalCell): StoredCell {
+    if (cell.intrinsicWidth ==
+        0L &&
+        !cell.dottedCircle &&
+        cell.linkId ==
+        0L &&
+        cell.anchorWidth ==
+        0L &&
+        cell.style ==
+        TerminalStyle()
+    )
+        return StoredCell(cell.text, cell.width)
+    return StoredCell(
+        cell.text,
+        cell.width,
+        Some(
+            CellAttributes(
+                cell.style,
+                cell.intrinsicWidth,
+                cell.dottedCircle,
+                cell.linkId,
+                cell.anchorWidth
+            )
+        )
+    )
+}
+
 /** Immutable physical columns with a shared, implicit suffix of blank cells. */
 internal class CellReading(
     public override val size: Long,
-    private val content: List<TerminalCell>,
+    private val content: List<StoredCell>,
     private val blank: TerminalCell,
     val storedColumns: Long = content.size
 ) : List<TerminalCell> {
     val retainedBytes: Long = cellReadingBytes(content)
 
+    fun stored(index: Long): StoredCell = content[index]
+
     public override operator fun get(index: Long): TerminalCell {
         if (index < 0L || index >= size) throw IndexOutOfBoundsException()
-        return if (index < storedColumns) content[index] else blank
+        return if (index < storedColumns) content[index].expand() else blank
     }
 
     public override operator fun iterator(): Iterator<TerminalCell> = CellIterator(this)
 }
 
-private fun cellReadingBytes(content: List<TerminalCell>): Long {
-    var result = 512L + content.size * 200L
-    for (cell in content)
+private fun cellReadingBytes(content: List<StoredCell>): Long {
+    // Charge the entire allocation, including unused capacity. Count shared attributes
+    // conservatively so snapshot budgets never depend on interning or object identity.
+    var result = 512L + content.size * 48L
+    for (cell in content) {
         result += cell.text.byteLength
+        when (cell.attributes) {
+            case Some(_) -> result += 200L
+            case None -> {}
+        }
+    }
     return result
 }
 
@@ -32,7 +105,7 @@ internal class CellBuffer(public override val size: Long, style: TerminalStyle) 
     List<TerminalCell> {
     private val blank = TerminalCell(style = style)
     private var frozen = CellReading(size, [], blank)
-    private var writable: MutableArray<TerminalCell>? = None
+    private var writable: MutableArray<StoredCell>? = None
     private var length = 0L
     val storedColumns: Long get() = length
 
@@ -40,7 +113,7 @@ internal class CellBuffer(public override val size: Long, style: TerminalStyle) 
         if (index < 0L || index >= size) throw IndexOutOfBoundsException()
         if (index >= length) return blank
         return when (writable) {
-            case Some(val cells) -> cells[index]
+            case Some(val cells) -> cells[index].expand()
             case None -> frozen[index]
         }
     }
@@ -49,30 +122,67 @@ internal class CellBuffer(public override val size: Long, style: TerminalStyle) 
         if (index < 0L || index >= size) throw IndexOutOfBoundsException()
         if (index >= length && value == blank) return
         val cells = edit(index + 1L)
-        cells[index] = value
+        cells[index] = compact(value)
         if (index >= length) length = index + 1L
-        while (length > 0L && cells[length - 1L] == blank)
+        while (length > 0L && cells[length - 1L].expand() == blank)
             length -= 1L
     }
 
-    /** ScreenRow checked that this printed glyph extends the implicit blank suffix. */
+    /** Accept only complete ASCII and common Han scalars on a fresh suffix. Both
+     * have fixed width under either policy. Stop before any unsupported byte or wrap
+     * so the incremental decoder sees the original sequence, even across feeds. */
+    fun appendPlainRun(bytes: Array<Byte>, start: Long): PrintedRun {
+        var i = start
+        var end = length
+        var edits = 0L
+        var last = 0L
+        // Bound speculative storage even for very wide windows.
+        val cells = edit(clamp(length + 160L, 1L, size))
+        while (i < bytes.size && end < cells.size) {
+            val b = bytes[i].toInt() and 0xff
+            if (b >= 32 && b < 127) {
+                cells[end] = StoredCell(printedAscii[b.toLong()], 1L)
+                last = 1L
+                i += 1L
+            } else if (b >= 0xe4 && b <= 0xe9 && i + 2L < bytes.size && end + 1L < cells.size) {
+                val b1 = bytes[i + 1L].toInt() and 0xff
+                val b2 = bytes[i + 2L].toInt() and 0xff
+                if ((b1 and 0xc0) != 0x80 || (b2 and 0xc0) != 0x80) break
+                val code = ((b and 15) shl 12L) or ((b1 and 63) shl 6L) or (b2 and 63)
+                if (code < 0x4e00 || code > 0x9fff) break
+                cells[end] = StoredCell(code.toChar().toString(), 2L)
+                cells[end + 1L] = StoredCell("", 0L)
+                last = 2L
+                i += 3L
+            } else
+                break
+            end += last
+            edits += 1L
+        }
+        val run = PrintedRun(i - start, end - length, edits, last)
+        length = end
+        return run
+    }
+
     fun append(cell: TerminalCell) {
         val cells = edit(length + cell.width)
-        cells[length] = cell
-        if (cell.width == 2L) cells[length + 1L] = TerminalCell(width = 0L, style = cell.style)
+        cells[length] = compact(cell)
+        if (cell.width == 2L)
+            cells[length + 1L] = compact(TerminalCell(width = 0L, style = cell.style))
         length += cell.width
     }
 
     fun appendAscii(bytes: Array<Byte>, start: Long, count: Long, style: TerminalStyle) {
         val cells = edit(length + count)
+        val attributes = compact(TerminalCell(style = style)).attributes
         for (i in 0L..<count) {
             val text = printedAscii[bytes[start + i].toLong()]
-            cells[length + i] = TerminalCell(text, style = style)
+            cells[length + i] = StoredCell(text, 1L, attributes)
         }
         length += count
     }
 
-    private fun edit(required: Long): MutableArray<TerminalCell> {
+    private fun edit(required: Long): MutableArray<StoredCell> {
         val previous = writable
         when (previous) {
             case Some(val cells) -> if (cells.size >= required) return cells
@@ -84,13 +194,14 @@ internal class CellBuffer(public override val size: Long, style: TerminalStyle) 
         if (capacity > size) capacity = size
         val count = length
         val old = frozen
-        val result = MutableArray<TerminalCell>(capacity) { index ->
+        val fill = compact(blank)
+        val result = MutableArray<StoredCell>(capacity) { index ->
             if (index >= count)
-                blank
+                fill
             else
                 when (previous) {
                     case Some(val cells) -> cells[index]
-                    case None -> old[index]
+                    case None -> old.stored(index)
                 }
         }
         writable = Some(result)
@@ -102,10 +213,10 @@ internal class CellBuffer(public override val size: Long, style: TerminalStyle) 
             case Some(val cells) -> {
                 // Transfer exclusive ownership; no mutable reference escapes CellReading.
                 // Shrink erased suffixes so a short line cannot pin an arbitrarily large buffer.
-                val storage: List<TerminalCell> = if (length == 0L)
+                val storage: List<StoredCell> = if (length == 0L)
                     []
-                else if (cells.size > length + 8L)
-                    Array<TerminalCell>(length) { index -> cells[index] }
+                else if (cells.size > length + 8L && cells.size > length * 2L)
+                    Array<StoredCell>(length) { index -> cells[index] }
                 else
                     cells
                 frozen = CellReading(size, storage, blank, length)

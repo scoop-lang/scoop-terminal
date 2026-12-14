@@ -4,6 +4,32 @@ import scoop.test.*
 
 @Test
 private class CompactRowTest {
+    @Test fun plainRunKeepsOnlyItsPrefixAndCopiesEveryExtendedAttribute() {
+        val cells = CellBuffer(10000L, TerminalStyle())
+        val run = cells.appendPlainRun("x中文\u0301".toByteArray(), 0L)
+        assertEquals(PrintedRun(7L, 5L, 3L, 2L), run)
+        val first = cells.snapshot()
+        assertTrue(first.retainedBytes < 2048L)
+        assertEquals(TerminalCell("文", 2L), first[3L])
+        assertEquals(TerminalCell(width = 0L), first[4L])
+        val style = TerminalStyle(
+            TerminalColor.Rgb(1, 2, 3),
+            TerminalColor.Indexed(4),
+            5,
+            TerminalUnderline.Curly,
+            TerminalColor.Indexed(2)
+        )
+        val special = TerminalCell("y", 1L, style, 2L, true, 77L, 1L)
+        cells[0L] = special
+        val second = cells.snapshot()
+        cells[1L] = TerminalCell("z")
+        assertEquals(special, cells.snapshot()[0L])
+        assertEquals(special, second[0L])
+        assertEquals("中", second[1L].text)
+        assertEquals("x", first[0L].text)
+        assertTrue(second.retainedBytes > first.retainedBytes)
+    }
+
     @Test
     fun sparseEditsAndFrozenReadingsMatchAFullGrid() {
         for (style in [TerminalStyle(), TerminalStyle(background = TerminalColor.Indexed(4))]) {
