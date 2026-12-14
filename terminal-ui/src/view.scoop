@@ -157,7 +157,10 @@ private class TerminalViewElement(
         val clipboard = WindowTerminalClipboardAdapter(scope.nativeWindow)
         clipboardAdapter = Some(clipboard)
         attachment = Some(
-            session.attach(Some(clipboard)) { queued -> if (scope.isMounted) modelChanged(queued) }
+            session
+                .attach(Some(clipboard)) { queued, batch ->
+                    if (scope.isMounted) modelChanged(queued, batch)
+                }
         )
         controller
             .bind(session) { invalidation ->
@@ -256,7 +259,7 @@ private class TerminalViewElement(
         imageCache = None
     }
 
-    private fun modelChanged(queued: Long) {
+    private fun modelChanged(queued: Long, batch: Long) {
         val interaction = controller.synchronize()
         if (interaction.resetInteraction || (selecting && !viewport.dragging)) cancelInteraction()
         val terminal = session.reading
@@ -292,8 +295,11 @@ private class TerminalViewElement(
                 requestGridLayout()
             else if (commandsChanged || moved) scope.requestFrame()
         } else if (gridChanged) {
-            when (outputLayout.request(queued, MonotonicTimeSource.now())) {
-                case Some(val due) -> if (!outputDeadline.isScheduled) outputDeadline.schedule(due)
+            val previous = outputLayout.deadline
+            when (outputLayout.request(queued, batch, MonotonicTimeSource.now())) {
+                case Some(val due) ->
+                    if (previous != Some(due) || !outputDeadline.isScheduled)
+                        outputDeadline.schedule(due)
 
                 case None -> {
                     outputDeadline.cancel()

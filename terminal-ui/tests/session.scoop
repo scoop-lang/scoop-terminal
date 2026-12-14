@@ -29,7 +29,7 @@ private class TerminalWorkerSessionTest {
                         Unit
                     }
                 val view = session
-                    .attach { queued ->
+                    .attach { queued, _ ->
                         backlog.add(queued);
                         Unit
                     }

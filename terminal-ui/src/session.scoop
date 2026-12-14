@@ -47,7 +47,7 @@ public class TerminalEmulatorSession internal constructor(
     private var childExited = false
     private var inputEnded = false
     private var driver: Job? = None
-    private var observer: ((Long) -> Unit)? = None
+    private var observer: ((Long, Long) -> Unit)? = None
     private val observers = ArrayList<SessionObservation>()
     private var current = TerminalSessionState.Running
     private var deadlineScope: CoroutineScope? = None
@@ -124,10 +124,10 @@ public class TerminalEmulatorSession internal constructor(
             Unit
         }
     }
-    private fun notifyObservers(queuedOutput: Long = 0L) {
+    private fun notifyObservers(queuedOutput: Long = 0L, batch: Long = 0L) {
         for (observation in observers.toArray())
             if (observation.active) observation.changed()
-        observer?.invoke(queuedOutput)
+        observer?.invoke(queuedOutput, batch)
     }
     public fun setColors(colors: TerminalColors) {
         if (!closed && !model.isClosing) model.post(TerminalModelCommand.Colors(colors))
@@ -311,7 +311,7 @@ public class TerminalEmulatorSession internal constructor(
 
     internal fun attach(
         clipboard: TerminalClipboardAdapter? = None,
-        changed: (Long) -> Unit
+        changed: (Long, Long) -> Unit
     ): Disposable {
         when (observer) {
             case Some(_) -> throw IllegalStateException(Some("terminal session already has a view"))
@@ -551,10 +551,10 @@ public class TerminalEmulatorSession internal constructor(
         updateSynchronizationDeadline(publication)
         val queued = if (ordinary) model.queuedOutputBytes else 0L
         if (update.changed || publication.binding != None)
-            notifyObservers(queued)
+            notifyObservers(queued, if (ordinary) model.publishingBytes else 0L)
         else if (model.publishingOutput && queued == 0L) {
             // The last batch can be just a DSR. Wake only the attached view to flush its tail.
-            observer?.invoke(0L)
+            observer?.invoke(0L, 0L)
         }
         if (publication.resizePty && running && !childExited && !closed) {
             try {

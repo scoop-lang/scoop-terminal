@@ -3,45 +3,39 @@ package scoop.ui.terminal
 import scoop.platform.time.MonotonicInstant
 import scoop.time.Duration
 
-/** Limit only sustained output. A later batch never moves an existing deadline forward. */
+/** Coalesce a burst across short gaps in the read queue. The first bulk update fixes
+ * the latest request time. A quiet PTY can flush earlier, as can explicit boundaries. */
 internal class TerminalOutputLayout {
     private val interval = Duration.milliseconds(40L)
-    private var last: MonotonicInstant? = None
+    private val quiet = Duration.milliseconds(3L)
+    private var limit: MonotonicInstant? = None
     private var due: MonotonicInstant? = None
+    val deadline: MonotonicInstant? get() = due
     val pending: Boolean get() = due != None
 
-    /** None requests the next frame. The first backed-up batch always takes that path. */
-    fun request(queued: Long, now: MonotonicInstant): MonotonicInstant? {
-        if (queued < 16384L) {
+    /** Zero batch size represents a host change or explicit synchronization boundary.
+     * An isolated small echo should never start a timer. */
+    fun request(queued: Long, batch: Long, now: MonotonicInstant): MonotonicInstant? {
+        val latest = limit ?: (now + interval)
+        if (batch == 0L || (limit == None && queued == 0L && batch < 1024L) || now >= latest) {
             reset()
             return None
         }
-        when (last) {
-            case Some(val previous) -> {
-                val next = previous + interval
-                if (now < next) {
-                    due = Some(next)
-                    return due
-                }
-            }
-
-            case None -> {}
-        }
-        last = Some(now)
-        due = None
-        return None
+        limit = Some(latest)
+        val idle = now + quiet
+        due = Some(if (queued > 0L || idle >= latest) latest else idle)
+        return due
     }
 
     fun tick(now: MonotonicInstant): Boolean {
         val next = due ?: return false
         if (now < next) return false
-        last = Some(now)
-        due = None
+        reset()
         return true
     }
 
     fun reset() {
-        last = None
+        limit = None
         due = None
     }
 }

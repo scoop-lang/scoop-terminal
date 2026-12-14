@@ -6,33 +6,37 @@ import scoop.time.Duration
 
 @Test
 private class TerminalOutputLayoutTest {
-    @Test fun onlySustainedBacklogDefersAndNewBatchesCannotMoveTheDeadline() {
+    @Test fun aTransientDrainCannotMoveTheHardDeadlineOrFireAnOldTimer() {
         val layout = TerminalOutputLayout()
         val start = MonotonicInstant(10L, 0)
         val due = start + Duration.milliseconds(40L)
-        assertEquals(None, layout.request(0L, start))
-        assertEquals(None, layout.request(16383L, start))
-        assertEquals(None, layout.request(16384L, start))
-        for (i in 1L..<33L)
-            assertEquals(Some(due), layout.request(65536L, start + Duration.milliseconds(i)))
-        assertFalse(layout.tick(start))
+        assertEquals(None, layout.request(0L, 1L, start))
+        assertEquals(Some(due), layout.request(1024L, 1024L, start))
+        val gap = start + Duration.milliseconds(2L)
+        assertEquals(Some(gap + Duration.milliseconds(3L)), layout.request(0L, 1024L, gap))
+        assertEquals(Some(due), layout.request(1L, 1L, gap + Duration.milliseconds(1L)))
+        assertFalse(layout.tick(gap + Duration.milliseconds(3L)))
+        assertEquals(Some(due), layout.request(0L, 16L, start + Duration.milliseconds(39L)))
         assertTrue(layout.tick(due))
         assertFalse(layout.tick(due))
-        assertEquals(Some(due + Duration.milliseconds(40L)), layout.request(65536L, due))
-        assertEquals(None, layout.request(65536L, due + Duration.milliseconds(50L)))
-        assertFalse(layout.pending)
+        assertEquals(None, layout.request(0L, 1L, due))
     }
 
-    @Test fun drainAndCancellationDisarmOldWakeupsAndRestoreImmediateOutput() {
+    @Test fun smallEchoAndControlAreImmediateAndBulkFlushesAfterAQuietGap() {
         val layout = TerminalOutputLayout()
         val now = MonotonicInstant(2L, 0)
-        for (drain in [true, false]) {
-            assertEquals(None, layout.request(32768L, now))
-            val due = layout.request(32768L, now)!!
-            assertTrue(layout.pending)
-            if (drain) assertEquals(None, layout.request(0L, now)) else layout.reset()
-            assertFalse(layout.pending)
-            assertFalse(layout.tick(due))
-        }
+        val idle = now + Duration.milliseconds(3L)
+        assertEquals(None, layout.request(0L, 1023L, now))
+        assertEquals(Some(idle), layout.request(0L, 1024L, now))
+        assertTrue(layout.tick(idle))
+        assertFalse(layout.pending)
+        layout.request(4096L, 2048L, now)
+        assertEquals(None, layout.request(0L, 0L, now))
+        assertFalse(layout.tick(now + Duration.seconds(1L)))
+        layout.request(1L, 1024L, now)
+        assertEquals(None, layout.request(1L, 1024L, now + Duration.milliseconds(40L)))
+        layout.request(1024L, 1024L, now)
+        layout.reset()
+        assertFalse(layout.pending)
     }
 }
