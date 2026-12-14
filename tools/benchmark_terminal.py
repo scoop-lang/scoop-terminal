@@ -33,7 +33,8 @@ RESOURCES = (
     "graphicsPlacements",
 )
 METAL = ("metalPng4k", "metalSixel4k", "metalPlacements")
-DESKTOP = ("windowFrames",)
+DESKTOP = ("windowFrames", "windowCat")
+REPLAY = ("outputReplay",)
 
 
 def run_case(root: Path, args, label: str, case: str) -> dict:
@@ -85,9 +86,13 @@ def run_case(root: Path, args, label: str, case: str) -> dict:
     result = {"label": label, "case": case, **records[0], "runtime": metrics[0]}
     if case in DESKTOP:
         result["runner_runtime"] = metrics[1]
+    timing = f"{result['ns'] / 1e6:.2f} ms"
+    if "p95" in result:
+        timing += f", p95 {result['p95'] / 1e6:.3f} ms"
+    elif "p50" in result:
+        timing = f"median {result['p50'] / 1e6:.3f} ms"
     print(
-        f"{label}/{case}: {result['ns'] / 1e6:.2f} ms, "
-        f"p95 {result['p95'] / 1e6:.3f} ms, "
+        f"{label}/{case}: {timing}, "
         f"allocated {metrics[0]['allocated_bytes'] / 1048576:.1f} MiB, "
         f"peak RSS {metrics[0]['peak_rss_bytes'] / 1048576:.1f} MiB",
         flush=True,
@@ -180,7 +185,7 @@ def main() -> None:
     parser.add_argument(
         "--cases",
         nargs="+",
-        choices=CORE + VIEWS + RESOURCES + METAL + DESKTOP,
+        choices=CORE + VIEWS + RESOURCES + METAL + DESKTOP + REPLAY,
         default=list(CORE + VIEWS),
     )
     parser.add_argument("--repetitions", type=int, default=1)
@@ -191,6 +196,10 @@ def main() -> None:
     args.output = args.output.expanduser().resolve()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
+    if "windowCat" in args.cases and os.name != "posix":
+        parser.error("windowCat uses a POSIX PTY and /bin/cat")
+    if args.baseline and "outputReplay" in args.cases:
+        parser.error("outputReplay requires the modern reading and graphics APIs")
     if args.baseline and any(case in RESOURCES + METAL for case in args.cases):
         parser.error(
             "resource cases require capabilities absent from the fixed baseline; run them without --baseline"

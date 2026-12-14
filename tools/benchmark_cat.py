@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """在待测终端前台运行，分别测量 cat 退出和其后光标位置查询完成的时间。"""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -90,7 +91,10 @@ def main():
     for i, row in [*enumerate(samples, 1), ("中位", medians)]:
         print(f"{i!s:>4}    {row['cat_ms']:10.3f}  {row['cpu_ms']:9.3f}    {row['reply_ms']:12.3f}")
     if args.json:
+        with source.open("rb") as data:
+            digest = hashlib.file_digest(data, "sha256").hexdigest()
         result = {"columns": size.columns, "rows": size.lines, "sync": args.sync,
+                  "file_bytes": source.stat().st_size, "sha256": digest,
                   "samples": samples, "medians": medians}
         with args.json.open("x", encoding="utf-8") as out:
             json.dump(result, out, indent=2)

@@ -8,6 +8,59 @@ import scoop.test.*
 
 @Test
 private class TerminalBackgroundModelTest {
+    @Test fun cancellingWithAFullOutputQueueReleasesTheReaderAndRejectsTheBarrier() {
+        eventLoop()
+            .run {
+                val model = TerminalModel
+                    .create(output = TerminalOutputLimits(bytes = 2L)) { Terminal(8L, 2L) }
+                val publishing = Channel<Unit>(1L)
+                val hold = Channel<Unit>(0L)
+                model
+                    .start(
+                        this,
+                        { _ ->
+                            publishing.send(Unit)
+                            hold.receive()
+                        }
+                    )
+                try {
+                    model.reserveOutput(1L)
+                    model.postOutput("a".toByteArray())
+                    publishing.receive()
+                    model.reserveOutput(1L)
+                    model.postOutput("b".toByteArray())
+                    val read = async {
+                        try {
+                            model.reserveOutput(1L)
+                            false
+                        } catch (_: IllegalStateException) {
+                            true
+                        }
+                    }
+                    val receipt = async {
+                        try {
+                            model.submit(TerminalModelCommand.Barrier)
+                            false
+                        } catch (_: CancellationException) {
+                            true
+                        }
+                    }
+                    for (_ in 0L..<5L)
+                        yieldCoroutine()
+                    assertEquals(1L, model.queuedOutputBytes)
+                    model.cancelPending()
+                    assertTrue(read.await())
+                    assertTrue(receipt.await())
+                    assertEquals(0L, model.queuedOutputBytes)
+                    assertEquals("", model.current.reading.lines(0L, 1L)[0L].cells[1L].text)
+                } finally {
+                    hold.close()
+                    model.close()
+                }
+                assertTrue(model.executor.isTerminated)
+            }
+    }
+
     @Test fun shortReadsBatchOnlyUpToTheNextCommandAndRespectBothLimits() {
         eventLoop()
             .run {
