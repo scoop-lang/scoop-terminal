@@ -1,0 +1,139 @@
+package scoop.terminal.emulator
+
+import scoop.test.*
+
+@Test
+private class TerminalFastTextTest {
+    @Test fun everyByteSplitMatchesScalarPrintingIncludingWrapAndClusterExtension() {
+        for (
+            input in [
+                "  abcDEF  中文。Ａ\u0301\u001b[3b\u001b[6n",
+                "a\u0600bcde\u0301x1\uFE0F\u20E3A🇨🇳🇫🇷B👩🏽‍💻Z",
+                "界中\uFE0F👩\u200d💻👨🇬🇧a\u001b[?7labcdefg",
+                "\u001b[31mred \u001b[0mfoo\u001b[H\u001b[4h插入!",
+                "\u001b(0qqqq\u001b(Babc\u001b]8;;https://example.org\u0007link\u001b]8;;\u0007 plain",
+                "base\u001b[?2026hhide\u001b[?2026lshow\u001b[?2026hmore",
+                "\u001b[?69h\u001b[2;5sabcde中\u001b[?1049h1234567\u001b[?1049l",
+                "ab\u001b[H\u001bP0;1q#1!4~\u001b\\\u001b[Habcd"
+            ]
+        ) {
+            val bytes = input.toByteArray()
+            for (width in [1L, 6L])
+                for (split in 0L..bytes.size)
+                    compareStream(width, bytes, split)
+        }
+        val invalid = [
+            0xe2.toByte(),
+            0x82.toByte(),
+            65.toByte(),
+            66.toByte(),
+            0xff.toByte(),
+            67.toByte(),
+            0xf0.toByte(),
+            0x9f.toByte()
+        ]
+        for (split in 0L..invalid.size)
+            compareStream(4L, invalid, split)
+    }
+
+    @Test fun mixedScrollbackSurvivesIrregularBatchesReflowAndOldReadings() {
+        val text = StringBuilder()
+        for (index in 0L..<180L)
+            text.append(f"${index} abc中文 全角，标点·\u001b[1mwide🇨🇳\u001b[0m 👨‍👦e\u0301\r\n")
+        val bytes = text.toString().toByteArray()
+        val slow = textModel(21L, false)
+        val fast = textModel(21L, true)
+        try {
+            var seed = 317L
+            var offset = 0L
+            while (offset < bytes.size) {
+                seed = (seed * 48271L) % 2147483647L
+                val size = clamp(1L + seed % 517L, 1L, bytes.size - offset)
+                val start = offset
+                val block = Array<Byte>(size) { index -> bytes[start + index] }
+                checkUpdate(slow.feed(block), fast.feed(block))
+                compareReadings(slow.reading, fast.reading)
+                offset += size
+            }
+            val old = fast.reading
+            val reference = slow.reading
+            checkUpdate(slow.resize(8L, 5L, true, None), fast.resize(8L, 5L, true, None))
+            compareReadings(slow.reading, fast.reading)
+            compareReadings(reference, old)
+        } finally {
+            fast.close()
+            slow.close()
+        }
+    }
+}
+
+private fun textModel(columns: Long, fast: Boolean): TerminalState = TerminalState(
+    columns, 3L, 17L, TerminalParserLimits(), TerminalAmbiguousWidth.Wide, TerminalColors(),
+    TerminalClipboardPolicy(), TerminalLinkLimits(), TerminalTrackingLimits(),
+    TerminalCommandLimits(),
+    TerminalImageLimits(), TerminalGraphicsSupport(sixel = true), fastText = fast
+)
+
+private fun compareStream(columns: Long, bytes: Array<Byte>, split: Long) {
+    val slow = textModel(columns, false)
+    val fast = textModel(columns, true)
+    try {
+        val first = Array<Byte>(split) { index -> bytes[index] }
+        val last = Array<Byte>(bytes.size - split) { index -> bytes[split + index] }
+        checkUpdate(slow.feed(first), fast.feed(first))
+        compareReadings(slow.reading, fast.reading)
+        val before = fast.reading.withoutImages()
+        val previous = slow.reading.withoutImages()
+        checkUpdate(slow.feed(last), fast.feed(last))
+        compareReadings(slow.reading, fast.reading)
+        compareReadings(previous, before)
+        checkUpdate(slow.finishOutput(), fast.finishOutput())
+        compareReadings(slow.reading, fast.reading)
+    } finally {
+        fast.close()
+        slow.close()
+    }
+}
+
+private fun checkUpdate(expected: TerminalUpdate, actual: TerminalUpdate) {
+    assertEquals(expected.changed, actual.changed)
+    assertEquals(expected.revision, actual.revision)
+    assertEquals(expected.textRevision, actual.textRevision)
+    assertEquals(expected.presentationVersion, actual.presentationVersion)
+    assertEquals(expected.damage.rows.size, actual.damage.rows.size)
+    for (index in 0L..<expected.damage.rows.size)
+        assertEquals(expected.damage.rows[index], actual.damage.rows[index])
+    assertEquals(expected.damage.scrollDelta, actual.damage.scrollDelta)
+    assertEquals(expected.effects.size, actual.effects.size)
+    for (index in 0L..<expected.effects.size)
+        assertEquals(textEffect(expected.effects[index]), textEffect(actual.effects[index]))
+}
+
+private fun textEffect(effect: TerminalEffect): String = when (effect) {
+    case Reply(val bytes) -> String.fromUtf8(bytes)
+    case Diagnostic(val message) -> message
+    case _ -> fail(Some("unexpected output effect"))
+}
+
+private fun compareReadings(expected: TerminalReading, actual: TerminalReading) {
+    assertEquals(expected.screenRevision, actual.screenRevision)
+    assertEquals(expected.cursor, actual.cursor)
+    assertEquals(expected.bufferEpoch, actual.bufferEpoch)
+    assertEquals(expected.historySize, actual.historySize)
+    assertEquals(expected.linkCount, actual.linkCount)
+    assertEquals(expected.images.placementCount, actual.images.placementCount)
+    for (index in 0L..<expected.historySize + expected.rows) {
+        val a = expected.lines(index, 1L)[0L]
+        val b = actual.lines(index, 1L)[0L]
+        assertEquals(a.id, b.id)
+        assertEquals(a.softWrapped, b.softWrapped)
+        assertEquals(a.usedColumns, b.usedColumns)
+        assertEquals(a.logicalLineId, b.logicalLineId)
+        assertEquals(a.logicalOffset, b.logicalOffset)
+        assertEquals(a.contentVersion, b.contentVersion)
+        assertEquals(a.textVersion, b.textVersion)
+        assertEquals(a.cells.size, b.cells.size)
+        for (column in 0L..<a.cells.size)
+            assertEquals(a.cells[column], b.cells[column])
+    }
+}

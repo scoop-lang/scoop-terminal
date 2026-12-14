@@ -2,6 +2,7 @@ package scoop.terminal.emulator
 
 internal class VtUtf8(private val emit: (Char) -> Unit) {
     private var remaining = 0
+    val idle: Boolean get() = remaining == 0
     private var scalar = 0
     private var minimum = 0x80
     private var maximum = 0xbf

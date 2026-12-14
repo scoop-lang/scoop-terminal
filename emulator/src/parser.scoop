@@ -8,6 +8,10 @@ public struct TerminalParserLimits(
 
 internal interface VtActions {
     fun print(character: Char)
+    fun printAscii(bytes: Array<Byte>, start: Long, end: Long) {
+        for (index in start..<end)
+            print(bytes[index].toInt().toChar())
+    }
     fun control(code: Int)
     fun escape(intermediate: Int, final: Int)
     fun csi(command: VtCsi)
@@ -77,9 +81,33 @@ internal class VtParser(
             throw IllegalArgumentException(Some("negative terminal parser limit"))
     }
 
-    fun feed(bytes: List<Byte>) {
-        for (byte in bytes)
-            advance(byte.toInt() and 0xff)
+    fun feed(bytes: List<Byte>, fastText: Boolean = true) {
+        if (fastText && bytes is Array<Byte>) {
+            feedArray(bytes)
+        } else {
+            for (byte in bytes)
+                advance(byte.toInt() and 0xff)
+        }
+    }
+
+    private fun feedArray(bytes: Array<Byte>) {
+        var index = 0L
+        while (index < bytes.size) {
+            val byte = bytes[index].toInt() and 0xff
+            if (state == VtState.Ground && text.idle && byte >= 0x20 && byte <= 0x7e) {
+                val start = index
+                index += 1L
+                while (index < bytes.size) {
+                    val next = bytes[index].toInt()
+                    if (next < 0x20 || next > 0x7e) break
+                    index += 1L
+                }
+                actions.printAscii(bytes, start, index)
+            } else {
+                advance(byte)
+                index += 1L
+            }
+        }
     }
 
     fun finish() {

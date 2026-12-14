@@ -1,5 +1,8 @@
 package scoop.terminal.emulator
 
+/** Shared immutable strings for the printable bytes in Ground state. */
+internal val printedAscii = Array<String>(128L) { code -> code.toInt().toChar().toString() }
+
 /** Immutable physical columns with a shared, implicit suffix of blank cells. */
 internal class CellReading(
     public override val size: Long,
@@ -50,6 +53,23 @@ internal class CellBuffer(public override val size: Long, style: TerminalStyle) 
         if (index >= length) length = index + 1L
         while (length > 0L && cells[length - 1L] == blank)
             length -= 1L
+    }
+
+    /** ScreenRow checked that this printed glyph extends the implicit blank suffix. */
+    fun append(cell: TerminalCell) {
+        val cells = edit(length + cell.width)
+        cells[length] = cell
+        if (cell.width == 2L) cells[length + 1L] = TerminalCell(width = 0L, style = cell.style)
+        length += cell.width
+    }
+
+    fun appendAscii(bytes: Array<Byte>, start: Long, count: Long, style: TerminalStyle) {
+        val cells = edit(length + count)
+        for (i in 0L..<count) {
+            val text = printedAscii[bytes[start + i].toLong()]
+            cells[length + i] = TerminalCell(text, style = style)
+        }
+        length += count
     }
 
     private fun edit(required: Long): MutableArray<TerminalCell> {

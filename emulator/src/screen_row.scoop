@@ -63,12 +63,16 @@ internal class ScreenRow(
         return line
     }
 
-    private fun invalidate(textChanged: Boolean = true, cellsChanged: Boolean = true) {
+    private fun invalidate(
+        textChanged: Boolean = true,
+        cellsChanged: Boolean = true,
+        edits: Long = 1L
+    ) {
         published = None
         if (cellsChanged) publishedCells = None
-        version += 1L
+        version += edits
         if (textChanged) {
-            identity.version += 1L
+            identity.version += edits
             changes.textPending = true
         }
         changes.pending = true
@@ -142,6 +146,42 @@ internal class ScreenRow(
         changes.links.release(cell.linkId)
         trim()
         invalidate(textChanged)
+    }
+
+    /** Only a fresh suffix can bypass glyph erasure, tracking and link accounting. */
+    private fun canAppend(column: Long, count: Long): Boolean = column ==
+        used &&
+        column ==
+        cells.storedColumns &&
+        count <=
+        columns -
+        column &&
+        tracked.size ==
+        0L &&
+        (changes.images?.placementCount ?: 0L) ==
+        0L
+
+    fun appendPrinted(column: Long, cell: TerminalCell): Boolean {
+        if (cell.linkId != 0L || !canAppend(column, cell.width)) return false
+        cells.append(cell)
+        used += cell.width
+        invalidate()
+        return true
+    }
+
+    fun appendAscii(
+        column: Long,
+        bytes: Array<Byte>,
+        start: Long,
+        count: Long,
+        style: TerminalStyle
+    ): Boolean {
+        if (!canAppend(column, count)) return false
+        cells.appendAscii(bytes, start, count, style)
+        used += count
+        // Preserve the versions produced by the same number of single-cell writes.
+        invalidate(edits = count)
+        return true
     }
 
     /** Appends to a fresh reflow row; source edits and tracking migrate once after construction. */
